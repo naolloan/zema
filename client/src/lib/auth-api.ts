@@ -11,6 +11,7 @@ import type {
   LikedReleaseItem,
   List,
   ListDiscoverySort,
+  ListenedReleaseItem,
   ListComment,
   ListItem,
   PaginatedEnvelope,
@@ -296,6 +297,13 @@ export async function getUserReleaseLikes(userId: string, limit = 12, offset = 0
     params: { limit, offset },
   })
   return response.data as PaginatedEnvelope<LikedReleaseItem>
+}
+
+export async function getUserListenedReleases(userId: string, limit = 18, offset = 0): Promise<PaginatedEnvelope<ListenedReleaseItem>> {
+  const response = await api.get(`/users/${userId}/releases`, {
+    params: { limit, offset },
+  })
+  return response.data as PaginatedEnvelope<ListenedReleaseItem>
 }
 
 export async function rateRelease(releaseId: string, value: number): Promise<Rating> {

@@ -364,6 +364,7 @@ export interface List {
   items?: ListItem[]
   comments?: ListComment[]
   previewReleases?: Release[]
+  viewerListenedIds?: string[]
 }
 
 export type ListDiscoverySort = 'popular' | 'recent' | 'network'
@@ -496,11 +497,17 @@ export interface Profile extends User {
     ratings: number
     diaryEntries: number
     thisYearDiaryEntries?: number
+    listened?: number
     lists: number
     wantToHear: number
     followers?: number
     following?: number
   }
+  ratingHistogram?: Array<{
+    value: number
+    count: number
+  }>
+  averageRating?: number
   favoriteAlbums: Favorite[]
   favoriteSongs: Favorite[]
   favoriteArtists: FavoriteArtist[]
@@ -509,6 +516,12 @@ export interface Profile extends User {
     following: number
     likedReleases?: number
   }
+}
+
+export interface ListenedReleaseItem {
+  id: string
+  createdAt: string
+  release: Release
 }
 
 export interface UserSearchResult {

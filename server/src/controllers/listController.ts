@@ -279,16 +279,39 @@ class ListController {
         return next(createError('This list is private', 403));
       }
 
-      const isLiked = userId
-        ? Boolean(await prisma.listLike.findUnique({
-            where: {
-              userId_listId: {
-                userId,
-                listId: list.id,
+      const itemReleaseIds = list.items.map((item) => item.releaseId);
+      const [likeRow, viewerListens, viewerDiary] = userId
+        ? await Promise.all([
+            prisma.listLike.findUnique({
+              where: {
+                userId_listId: {
+                  userId,
+                  listId: list.id,
+                },
               },
-            },
-          }))
-        : false;
+            }),
+            itemReleaseIds.length > 0
+              ? prisma.releaseListen.findMany({
+                  where: { userId, releaseId: { in: itemReleaseIds } },
+                  select: { releaseId: true },
+                })
+              : Promise.resolve([]),
+            itemReleaseIds.length > 0
+              ? prisma.diaryEntry.findMany({
+                  where: { userId, releaseId: { in: itemReleaseIds } },
+                  select: { releaseId: true },
+                })
+              : Promise.resolve([]),
+          ])
+        : [null, [], []];
+
+      const isLiked = Boolean(likeRow);
+      const viewerListenedIds = Array.from(
+        new Set([
+          ...viewerListens.map((entry) => entry.releaseId),
+          ...viewerDiary.map((entry) => entry.releaseId),
+        ]),
+      );
 
       res.json({
         success: true,
@@ -305,6 +328,7 @@ class ListController {
           isRanked: Boolean(list.isRanked),
           tags: list.tags ?? [],
           clonedFromId: list.clonedFromId ?? null,
+          viewerListenedIds,
         },
       });
     } catch (error) {

@@ -7,8 +7,11 @@ export function userHref(user: { id: string; username?: string | null }) {
 
 export function userSectionHref(
   user: { id: string; username?: string | null },
-  section: 'diary' | 'reviews' | 'lists' | 'likes' | 'followers' | 'following',
+  section: 'diary' | 'reviews' | 'lists' | 'likes' | 'followers' | 'following' | 'watchlist' | 'releases',
 ) {
+  if (section === 'watchlist' || section === 'releases') {
+    return `${userHref(user)}?tab=${section}`
+  }
   if (user.username) {
     return `/${encodeURIComponent(user.username)}/${section}`
   }

@@ -26,6 +26,7 @@ router.get('/:id/reviews', optionalAuth, userController.getUserReviews);
 router.get('/:id/diary', optionalAuth, userController.getUserDiary);
 router.get('/:id/favorites', optionalAuth, userController.getUserFavorites);
 router.get('/:id/release-likes', optionalAuth, userController.getUserReleaseLikes);
+router.get('/:id/releases', optionalAuth, userController.getUserListenedReleases);
 router.get('/:id/want-to-hear', optionalAuth, userController.getUserWantToHear);
 router.get('/:id/lists', optionalAuth, userController.getUserLists);
 

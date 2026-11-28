@@ -165,6 +165,7 @@ class UserController {
     this.getUserDiary = this.getUserDiary.bind(this);
     this.getUserFavorites = this.getUserFavorites.bind(this);
     this.getUserReleaseLikes = this.getUserReleaseLikes.bind(this);
+    this.getUserListenedReleases = this.getUserListenedReleases.bind(this);
     this.addFavoriteRelease = this.addFavoriteRelease.bind(this);
     this.removeFavoriteRelease = this.removeFavoriteRelease.bind(this);
     this.addFavoriteArtist = this.addFavoriteArtist.bind(this);
@@ -989,6 +990,68 @@ class UserController {
     }
   }
 
+  async getUserListenedReleases(req: Request, res: Response, next: NextFunction) {
+    try {
+      const id = await resolveUserIdOrFallback(req.params.id);
+      const parsedLimit = Math.min(Math.max(parseInt(String(req.query.limit || '18'), 10) || 18, 1), 60);
+      const parsedOffset = Math.max(parseInt(String(req.query.offset || '0'), 10) || 0, 0);
+
+      const [listens, total] = await Promise.all([
+        prisma.releaseListen.findMany({
+          where: { userId: id },
+          include: {
+            release: {
+              include: releaseSummaryInclude,
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: parsedLimit,
+          skip: parsedOffset,
+        }),
+        prisma.releaseListen.count({ where: { userId: id } }),
+      ]);
+
+      const releaseIds = listens.map((entry) => entry.releaseId);
+      const [userRatings, userLikes] = releaseIds.length > 0
+        ? await Promise.all([
+            prisma.rating.findMany({
+              where: { userId: id, releaseId: { in: releaseIds } },
+              select: { id: true, releaseId: true, value: true },
+            }),
+            prisma.releaseLike.findMany({
+              where: { userId: id, releaseId: { in: releaseIds } },
+              select: { releaseId: true },
+            }),
+          ])
+        : [[], []];
+
+      const ratingByRelease = new Map(userRatings.map((rating) => [rating.releaseId, { id: rating.id, value: rating.value }]));
+      const likedReleaseIds = new Set(userLikes.map((like) => like.releaseId));
+
+      res.json({
+        success: true,
+        data: listens.map((entry: any) => ({
+          id: entry.id,
+          createdAt: entry.createdAt,
+          release: {
+            ...serializeReleaseSummary(entry.release),
+            userRating: ratingByRelease.get(entry.releaseId) ?? null,
+            isLiked: likedReleaseIds.has(entry.releaseId),
+            isListened: true,
+          },
+        })),
+        pagination: {
+          page: Math.floor(parsedOffset / parsedLimit) + 1,
+          limit: parsedLimit,
+          total,
+          totalPages: Math.ceil(total / parsedLimit),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async addFavoriteRelease(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = (req as AuthRequest).user!.id;
@@ -1454,7 +1517,7 @@ class UserController {
       return null;
     }
 
-    const [wantToHearCount, thisYearDiaryEntries] = await Promise.all([
+    const [wantToHearCount, thisYearDiaryEntries, listenedCount, ratingBuckets] = await Promise.all([
       prisma.wantToHear.count({
         where: { userId: user.id },
       }),
@@ -1464,7 +1527,29 @@ class UserController {
           listenedAt: { gte: currentYearStart },
         },
       }),
+      prisma.releaseListen.count({
+        where: { userId: user.id },
+      }),
+      prisma.rating.groupBy({
+        by: ['value'],
+        where: { userId: user.id },
+        _count: { value: true },
+      }),
     ]);
+
+    const bucketMap = new Map(
+      (ratingBuckets || []).map((row: { value: number; _count: { value: number } }) => [Number(row.value), row._count.value]),
+    );
+    const ratingHistogram = Array.from({ length: 10 }, (_, index) => {
+      const value = (index + 1) / 2;
+      return {
+        value,
+        count: bucketMap.get(value) ?? 0,
+      };
+    });
+    const ratingTotal = ratingHistogram.reduce((sum, bucket) => sum + bucket.count, 0);
+    const ratingWeightedSum = ratingHistogram.reduce((sum, bucket) => sum + bucket.value * bucket.count, 0);
+    const averageRating = ratingTotal > 0 ? Number((ratingWeightedSum / ratingTotal).toFixed(2)) : 0;
 
     const favorites = await this.buildCuratedFavoritesPayload(user.id);
     const likedReleasesCount = await prisma.releaseLike.count({
@@ -1479,7 +1564,10 @@ class UserController {
         ...user._count,
         wantToHear: wantToHearCount,
         thisYearDiaryEntries,
+        listened: listenedCount,
       },
+      ratingHistogram,
+      averageRating,
       favoriteAlbums: favorites.favoriteAlbums,
       favoriteSongs: favorites.favoriteSongs,
       favoriteArtists: favorites.favoriteArtists,

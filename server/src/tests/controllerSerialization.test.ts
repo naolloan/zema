@@ -1069,6 +1069,8 @@ test('getListById returns normalized list item release summaries', async () => {
     ],
   });
   prismaMock.listLike.findUnique = async () => null;
+  prismaMock.releaseListen.findMany = async () => [{ releaseId: 'release-1' }];
+  prismaMock.diaryEntry.findMany = async () => [];
 
   const req: any = { params: { id: 'list-1' }, user: { id: 'user-1' } };
   const res = createResponse();
@@ -1080,6 +1082,7 @@ test('getListById returns normalized list item release summaries', async () => {
   assert.equal(res.body.data.itemsCount, 1);
   assert.equal(res.body.data.items[0].release.artistCredits.length, 2);
   assert.equal(res.body.data.items[0].release.artist.name, 'Signal Bloom');
+  assert.deepEqual(res.body.data.viewerListenedIds, ['release-1']);
 });
 
 test('globalSearch returns normalized release and track results', async () => {
@@ -1950,6 +1953,10 @@ test('userController resolves profiles by username and blocks reserved usernames
   prismaMock.favoriteArtist.findMany = async () => [];
   prismaMock.releaseLike.count = async () => 0;
   prismaMock.wantToHear.count = async () => 0;
+  prismaMock.releaseListen.count = async () => 3;
+  prismaMock.rating.groupBy = async () => [
+    { value: 4.5, _count: { value: 2 } },
+  ];
 
   const profileRes = createResponse();
   const profileNext = createNext();
@@ -1957,4 +1964,38 @@ test('userController resolves profiles by username and blocks reserved usernames
   assert.equal(profileNext.calls.length, 0);
   assert.equal(profileRes.body.data.id, 'user-99');
   assert.equal(profileRes.body.data.username, 'midnight_listener');
+  assert.equal(profileRes.body.data._count.listened, 3);
+  assert.equal(profileRes.body.data.averageRating, 4.5);
+  assert.equal(profileRes.body.data.ratingHistogram.find((b: any) => b.value === 4.5).count, 2);
+});
+
+test('getUserListenedReleases returns listened releases with userRating and isLiked enrichment', async () => {
+  const prismaMock = prisma as any;
+  const now = new Date('2026-11-28T00:00:00.000Z');
+  prismaMock.user.findUnique = async () => ({ id: 'user-99' });
+  prismaMock.releaseListen.findMany = async () => [
+    {
+      id: 'listen-1',
+      userId: 'user-99',
+      releaseId: 'release-1',
+      createdAt: now,
+      updatedAt: now,
+      release: createReleaseFixture({ id: 'release-1' }),
+    },
+  ];
+  prismaMock.releaseListen.count = async () => 1;
+  prismaMock.rating.findMany = async () => [{ id: 'rating-1', releaseId: 'release-1', value: 5.0 }];
+  prismaMock.releaseLike.findMany = async () => [{ releaseId: 'release-1' }];
+
+  const req: any = { params: { id: 'user-99' }, query: { limit: '18', offset: '0' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await userController.getUserListenedReleases(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.pagination.total, 1);
+  assert.equal(res.body.data[0].release.userRating.value, 5.0);
+  assert.equal(res.body.data[0].release.isLiked, true);
+  assert.equal(res.body.data[0].release.isListened, true);
 });
