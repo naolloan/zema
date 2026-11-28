@@ -792,6 +792,72 @@ test('getHome returns the public homepage sections through one lean response', a
   assert.equal(res.body.data.albums.minimumRatings, 3);
 });
 
+test('getDashboard enriches recentByFriends and popularReviews with ratings, likes, relisten, and review flags', async () => {
+  const prismaMock = prisma as any;
+  const recent = new Date();
+  prismaMock.$queryRaw = async () => [{
+    releaseId: 'release-1',
+    popularityScore: 8,
+    logsThisWeek: 1,
+    ratingsThisWeek: 1,
+    reviewsThisWeek: 1,
+    likesThisWeek: 1,
+    activityCount: 4,
+    uniqueUsers: 1,
+    lastActivityAt: recent,
+    total: 1,
+  }];
+  prismaMock.release.findMany = async ({ where }: any) =>
+    where.id.in.map((id: string) => createReleaseFixture({ id }));
+  prismaMock.rating.groupBy = async () => [
+    { releaseId: 'release-1', _avg: { value: 4.5 }, _count: { value: 1 } },
+  ];
+  prismaMock.review.findMany = async () => [createReviewFixture({ createdAt: recent })];
+  prismaMock.diaryEntry.findMany = async () => [
+    {
+      id: 'diary-1',
+      userId: 'friend-1',
+      releaseId: 'release-1',
+      listenedAt: recent,
+      rating: null,
+      relisten: true,
+      notes: 'Late night spin',
+      user: {
+        id: 'friend-1',
+        username: 'friendone',
+        displayName: 'Friend One',
+        avatarUrl: null,
+        createdAt: recent,
+      },
+      release: createReleaseFixture({ id: 'release-1' }),
+      review: { id: 'review-friend-1' },
+    },
+  ];
+  prismaMock.rating.findMany = async () => [
+    { id: 'rat-1', value: 4.5, userId: 'friend-1', releaseId: 'release-1' },
+    { id: 'rat-2', value: 4.0, userId: 'user-2', releaseId: 'release-1' },
+  ];
+  prismaMock.releaseLike.findMany = async () => [
+    { userId: 'friend-1', releaseId: 'release-1' },
+  ];
+
+  const req: any = { user: { id: 'viewer-1' } };
+  const res = createResponse() as any;
+  res.setHeader = () => res;
+  const { next, calls } = createNext();
+
+  await homeController.getDashboard(req, res, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.recentByFriends.length, 1);
+  assert.equal(res.body.data.recentByFriends[0].ratingValue, 4.5);
+  assert.equal(res.body.data.recentByFriends[0].isLiked, true);
+  assert.equal(res.body.data.recentByFriends[0].relisten, true);
+  assert.equal(res.body.data.recentByFriends[0].hasReview, true);
+  assert.equal(res.body.data.popularReviews[0].rating.value, 4.0);
+  assert.equal(res.body.data.popularReviews[0].reviewerLikedRelease, false);
+});
+
 test('getDiscoverLists ranks weekly public lists by recent outside engagement', async () => {
   const prismaMock = prisma as any;
   const recent = new Date(Date.now() - 60 * 60 * 1000);

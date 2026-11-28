@@ -221,14 +221,56 @@ class HomeController {
             release: {
               include: releaseSummaryInclude,
             },
+            review: {
+              select: { id: true },
+            },
           },
           orderBy: [{ listenedAt: 'desc' }, { id: 'desc' }],
           take: 32,
         }),
       ]);
 
+      const reviewPairKeys = [...justReviewed, ...popularReviews].map((r: any) => ({
+        userId: r.userId ?? r.user?.id,
+        releaseId: r.releaseId ?? r.release?.id,
+      }));
+      const friendPairKeys = friendLogs.map((entry: any) => ({
+        userId: entry.userId ?? entry.user?.id,
+        releaseId: entry.releaseId ?? entry.release?.id,
+      }));
+      const allPairKeys = [...reviewPairKeys, ...friendPairKeys];
+
+      const [ratingRows, likeRows] = allPairKeys.length > 0
+        ? await Promise.all([
+            prisma.rating.findMany({
+              where: { OR: allPairKeys },
+              select: { id: true, value: true, userId: true, releaseId: true },
+            }),
+            prisma.releaseLike.findMany({
+              where: { OR: allPairKeys },
+              select: { userId: true, releaseId: true },
+            }),
+          ])
+        : [[], []];
+
+      const ratingMap = new Map<string, { id: string; value: number }>();
+      for (const r of ratingRows) ratingMap.set(`${r.userId}:${r.releaseId}`, { id: r.id, value: r.value });
+
+      const likeSet = new Set<string>();
+      for (const l of likeRows) likeSet.add(`${l.userId}:${l.releaseId}`);
+
+      const enrichReview = (review: any) => {
+        const serialized = serializeReview(review, false);
+        const key = `${review.userId ?? review.user?.id}:${review.releaseId ?? review.release?.id}`;
+        return {
+          ...serialized,
+          rating: serialized.rating ?? ratingMap.get(key) ?? null,
+          reviewerLikedRelease: likeSet.has(key),
+        };
+      };
+
       const recentByFriends = Array.from(
-        friendLogs.reduce((groups, entry) => {
+        friendLogs.reduce((groups, entry: any) => {
           const current = groups.get(entry.releaseId);
           if (current) {
             if (!current.users.some((user: any) => user.id === entry.user.id)) {
@@ -237,22 +279,31 @@ class HomeController {
             return groups;
           }
 
+          const key = `${entry.user.id}:${entry.releaseId}`;
+          const logRating = typeof entry.rating === 'number'
+            ? entry.rating
+            : (ratingMap.get(key)?.value ?? null);
+
           groups.set(entry.releaseId, {
             release: serializeReleaseSummary(entry.release),
             users: [serializeUserSummary(entry.user)],
             listenedAt: entry.listenedAt,
+            ratingValue: logRating,
+            isLiked: likeSet.has(key),
+            relisten: Boolean(entry.relisten),
+            hasReview: Boolean(entry.review),
           });
           return groups;
         }, new Map<string, any>()).values(),
-      ).slice(0, 8);
+      ).slice(0, 12);
 
       res.setHeader('Cache-Control', 'private, no-store');
       res.json({
         success: true,
         data: {
           popularThisWeek: serializeHomepageChart(popularThisWeek, 'ALL'),
-          justReviewed: justReviewed.map((review) => serializeReview(review, false)),
-          popularReviews: popularReviews.map((review) => serializeReview(review, false)),
+          justReviewed: justReviewed.map(enrichReview),
+          popularReviews: popularReviews.map(enrichReview),
           recentByFriends,
           generatedAt: new Date().toISOString(),
         },

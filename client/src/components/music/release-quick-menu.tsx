@@ -6,6 +6,7 @@ import { BookmarkPlus, ExternalLink, Heart, LibraryBig, MoreVertical, Plus } fro
 import { BrandLoader } from '@/components/brand/brand-logo'
 import type { Release } from '@/types'
 import { addListItem, addReleaseLike, addWantToHear, getMyDiary, getMyLists, removeReleaseLike, removeWantToHear } from '@/lib/auth-api'
+import { releaseHref } from '@/lib/routes'
 import { useAuthStore } from '@/store/auth-store'
 
 interface ReleaseQuickMenuProps {
@@ -259,9 +260,9 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
       </button>
 
       {menuMounted ? (
-        <div className={`${panelClassName || 'absolute right-0 top-12 z-30 w-72 rounded-[1.4rem] border border-[#8ecae6]/16 bg-[#20303b] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.35)]'} transition-all duration-150 ease-out ${menuOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-2 scale-[0.98] opacity-0'}`} role="menu">
-          <div className="space-y-3">
-            <Link href={`/releases/${localRelease.id}`} className="inline-flex w-full items-center justify-center rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]">
+        <div className={`${panelClassName || 'absolute right-0 top-12 z-30 w-72 rounded-[3px] border border-[#445566] bg-[#2c3440] p-3.5 shadow-[0_8px_24px_rgba(0,0,0,0.6)]'} transition-all duration-150 ease-out ${menuOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-2 scale-[0.98] opacity-0'}`} role="menu">
+          <div className="space-y-2.5">
+            <Link href={releaseHref(localRelease)} className="inline-flex w-full items-center justify-center rounded-[3px] border border-[#445566] bg-[#1f2b38] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition hover:border-[#667788] hover:bg-[#14181c]">
               Open Release Page
             </Link>
 
@@ -270,10 +271,10 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
                 href={localRelease.spotifyUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#1DB954]/35 bg-[#1DB954]/15 px-4 py-2 text-sm font-semibold text-[#d8ffe8] transition hover:bg-[#1DB954]/22"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-[3px] border border-[#1DB954]/35 bg-[#1DB954]/15 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#d8ffe8] transition hover:bg-[#1DB954]/25"
               >
                 Open In Spotify
-                <ExternalLink className="h-4 w-4" />
+                <ExternalLink className="h-3.5 w-3.5" />
               </a>
             ) : null}
 
@@ -283,9 +284,9 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
                   type="button"
                   onClick={handleFavoriteToggle}
                   disabled={favoriteLoading}
-                  className={localRelease.isLiked ? 'inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#ff7b54] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#ff8f6f]' : 'inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]'}
+                  className={localRelease.isLiked ? 'inline-flex w-full items-center justify-center gap-2 rounded-[3px] bg-[#ff8000] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[#ff9426]' : 'inline-flex w-full items-center justify-center gap-2 rounded-[3px] border border-[#445566] bg-[#1f2b38] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition hover:border-[#667788]'}
                 >
-                  {favoriteLoading ? <BrandLoader className="h-4 w-auto" /> : <Heart className="h-4 w-4" />}
+                  {favoriteLoading ? <BrandLoader className="h-4 w-auto" /> : <Heart className="h-3.5 w-3.5" />}
                   {localRelease.isLiked ? 'Unlike Release' : 'Like Release'}
                 </button>
 

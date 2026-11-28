@@ -459,6 +459,10 @@ export interface RecentFriendRelease {
   release: Release
   users: User[]
   listenedAt: string
+  ratingValue?: number | null
+  isLiked?: boolean
+  relisten?: boolean
+  hasReview?: boolean
 }
 
 export interface HomeDashboardData {
