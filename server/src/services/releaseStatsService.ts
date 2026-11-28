@@ -62,7 +62,14 @@ export function getReleaseStats(releaseId: string) {
       content_summary AS (
         SELECT
           (SELECT COUNT(*)::integer FROM diary_entries WHERE "releaseId" = ${releaseId}) AS "totalLogs",
-          (SELECT COUNT(DISTINCT "userId")::integer FROM diary_entries WHERE "releaseId" = ${releaseId}) AS "totalListeners",
+          (
+            SELECT COUNT(DISTINCT listener."userId")::integer
+            FROM (
+              SELECT "userId" FROM release_listens WHERE "releaseId" = ${releaseId}
+              UNION
+              SELECT "userId" FROM diary_entries WHERE "releaseId" = ${releaseId}
+            ) AS listener
+          ) AS "totalListeners",
           (SELECT COUNT(*)::integer FROM reviews WHERE "releaseId" = ${releaseId}) AS "totalReviews",
           (SELECT COUNT(*)::integer FROM release_likes WHERE "releaseId" = ${releaseId}) AS "totalLikes"
       )

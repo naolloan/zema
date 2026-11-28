@@ -237,6 +237,9 @@ function resetPrismaMocks() {
   prismaMock.releaseLike.findMany = async () => [];
   prismaMock.wantToHear.findUnique = async () => null;
   prismaMock.wantToHear.findMany = async () => [];
+  prismaMock.releaseListen.findUnique = async () => null;
+  prismaMock.releaseListen.findMany = async () => [];
+  prismaMock.diaryEntry.findFirst = async () => null;
   prismaMock.diaryEntry.findMany = async () => [];
   prismaMock.diaryEntry.count = async () => 0;
   prismaMock.rating.groupBy = async () => [];
@@ -1491,4 +1494,280 @@ test('markNotificationsRead records every current notification source in one sta
   assert.match(sql, /list_likes/);
   assert.match(sql, /list_comments/);
   assert.match(sql, /ON CONFLICT/);
+});
+
+test('markListened and unmarkListened toggle listened state and clear wantToHear', async () => {
+  const prismaMock = prisma as any;
+  let clearedWantToHear = false;
+  let deletedListens = false;
+
+  prismaMock.release.findUnique = async () => ({ id: 'release-1' });
+  prismaMock.$transaction = async (callback: (tx: any) => Promise<any>) => callback({
+    releaseListen: {
+      upsert: async () => ({ id: 'listen-1', userId: 'user-1', releaseId: 'release-1' }),
+    },
+    wantToHear: {
+      deleteMany: async () => {
+        clearedWantToHear = true;
+        return { count: 1 };
+      },
+    },
+  });
+  prismaMock.releaseListen.deleteMany = async () => {
+    deletedListens = true;
+    return { count: 1 };
+  };
+
+  const markRes = createResponse();
+  const markNext = createNext();
+  await releaseController.markListened({ params: { id: 'release-1' }, user: { id: 'user-1' } } as any, markRes as any, markNext.next as any);
+  assert.equal(markNext.calls.length, 0);
+  assert.equal(markRes.body.data.isListened, true);
+  assert.equal(clearedWantToHear, true);
+
+  const unmarkRes = createResponse();
+  const unmarkNext = createNext();
+  await releaseController.unmarkListened({ params: { id: 'release-1' }, user: { id: 'user-1' } } as any, unmarkRes as any, unmarkNext.next as any);
+  assert.equal(unmarkNext.calls.length, 0);
+  assert.equal(unmarkRes.body.data.isListened, false);
+  assert.equal(deletedListens, true);
+});
+
+test('rateRelease auto-marks release as listened and removes it from wantToHear', async () => {
+  const prismaMock = prisma as any;
+  let listenedUpserted = false;
+  let wantToHearCleared = false;
+
+  prismaMock.release.findUnique = async () => ({ id: 'release-1' });
+  prismaMock.$transaction = async (callback: (tx: any) => Promise<any>) => callback({
+    rating: {
+      upsert: async () => ({ id: 'rating-1', value: 4.5, userId: 'user-1', releaseId: 'release-1' }),
+    },
+    releaseListen: {
+      upsert: async () => {
+        listenedUpserted = true;
+        return { id: 'listen-1' };
+      },
+    },
+    wantToHear: {
+      deleteMany: async () => {
+        wantToHearCleared = true;
+        return { count: 1 };
+      },
+    },
+  });
+
+  const res = createResponse();
+  const { next, calls } = createNext();
+  await releaseController.rateRelease(
+    { params: { id: 'release-1' }, body: { value: 4.5 }, user: { id: 'user-1' } } as any,
+    res as any,
+    next as any,
+  );
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.value, 4.5);
+  assert.equal(res.body.isListened, true);
+  assert.equal(listenedUpserted, true);
+  assert.equal(wantToHearCleared, true);
+});
+
+test('createDiaryEntry atomically saves rating snapshot, relisten, spoilers, tags, like, and linked review', async () => {
+  const prismaMock = prisma as any;
+  let ratingSaved: number | null = null;
+  let likedSaved = false;
+  let capturedDiaryData: any = null;
+  let capturedReviewData: any = null;
+
+  prismaMock.$transaction = async (callback: (tx: any) => Promise<any>) => callback({
+    release: {
+      findUnique: async () => ({ id: 'release-1' }),
+    },
+    diaryEntry: {
+      create: async ({ data }: any) => {
+        capturedDiaryData = data;
+        return { id: 'diary-2', ...data };
+      },
+      findUnique: async () => ({
+        id: 'diary-2',
+        listenedAt: new Date('2026-11-28T12:00:00.000Z'),
+        createdAt: new Date('2026-11-28T12:00:00.000Z'),
+        notes: null,
+        rating: 4.5,
+        relisten: true,
+        containsSpoilers: true,
+        tags: ['vinyl', 'late night'],
+        release: createReleaseFixture(),
+        review: createReviewFixture({
+          id: 'review-2',
+          diaryEntryId: 'diary-2',
+          ratingValue: 4.5,
+          relisten: true,
+          containsSpoilers: true,
+          tags: ['vinyl', 'late night'],
+        }),
+      }),
+    },
+    releaseListen: {
+      upsert: async () => ({ id: 'listen-1' }),
+    },
+    wantToHear: {
+      deleteMany: async () => ({ count: 0 }),
+    },
+    rating: {
+      upsert: async ({ create }: any) => {
+        ratingSaved = create.value;
+        return { id: 'rating-1', value: create.value };
+      },
+    },
+    releaseLike: {
+      upsert: async () => {
+        likedSaved = true;
+        return { id: 'like-1' };
+      },
+    },
+    review: {
+      create: async ({ data }: any) => {
+        capturedReviewData = data;
+        return { id: 'review-2', ...data };
+      },
+    },
+  });
+
+  const req: any = {
+    body: {
+      releaseId: 'release-1',
+      listenedAt: '2026-11-28T12:00:00.000Z',
+      rating: 4.5,
+      relisten: true,
+      containsSpoilers: true,
+      tags: [' #Vinyl ', 'late   night', 'vinyl'],
+      isLiked: true,
+      createReview: true,
+      reviewContent: 'Second spin hit even harder.',
+    },
+    user: { id: 'user-1' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await diaryController.createDiaryEntry(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.statusCode, 201);
+  assert.equal(ratingSaved, 4.5);
+  assert.equal(likedSaved, true);
+  assert.deepEqual(capturedDiaryData.tags, ['vinyl', 'late night']);
+  assert.equal(capturedDiaryData.relisten, true);
+  assert.equal(capturedReviewData.containsSpoilers, true);
+  assert.equal(capturedReviewData.ratingValue, 4.5);
+  assert.equal(res.body.data.rating.value, 4.5);
+  assert.equal(res.body.data.relisten, true);
+  assert.equal(res.body.data.containsSpoilers, true);
+  assert.deepEqual(res.body.data.tags, ['vinyl', 'late night']);
+});
+
+test('createReview allows multiple reviews per release with relisten, spoiler, and tag metadata', async () => {
+  const prismaMock = prisma as any;
+  prismaMock.release.findUnique = async () => ({ id: 'release-1' });
+  prismaMock.review.create = async ({ data }: any) => createReviewFixture({
+    id: 'review-second',
+    content: data.content,
+    relisten: data.relisten,
+    containsSpoilers: data.containsSpoilers,
+    tags: data.tags,
+  });
+
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await reviewController.createReview(
+    {
+      body: {
+        releaseId: 'release-1',
+        content: 'Revisiting this album in winter.',
+        relisten: true,
+        containsSpoilers: true,
+        tags: 'winter, headphones',
+      },
+      user: { id: 'user-1' },
+    } as any,
+    res as any,
+    next as any,
+  );
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.data.id, 'review-second');
+  assert.equal(res.body.data.relisten, true);
+  assert.equal(res.body.data.containsSpoilers, true);
+  assert.deepEqual(res.body.data.tags, ['winter', 'headphones']);
+});
+
+test('cloneList duplicates a public list with items, ranking, tags, and clonedFromId provenance', async () => {
+  const prismaMock = prisma as any;
+  let capturedListCreate: any = null;
+  let capturedItemsCreate: any = null;
+
+  prismaMock.list.findUnique = async () => ({
+    id: 'list-source',
+    title: 'Essential 90s Jazz',
+    description: 'Late-night standards.',
+    category: 'ALBUMS',
+    isPublic: true,
+    isRanked: true,
+    tags: ['jazz', '90s'],
+    userId: 'user-2',
+    items: [
+      { releaseId: 'release-1', position: 1, notes: 'Track 2 stands out.' },
+      { releaseId: 'release-2', position: 2, notes: null },
+    ],
+  });
+
+  prismaMock.$transaction = async (callback: (tx: any) => Promise<any>) => callback({
+    list: {
+      create: async ({ data }: any) => {
+        capturedListCreate = data;
+        return { id: 'list-cloned', ...data };
+      },
+      findUnique: async () => createListFixture({
+        id: 'list-cloned',
+        title: capturedListCreate.title,
+        isPublic: capturedListCreate.isPublic,
+        isRanked: capturedListCreate.isRanked,
+        tags: capturedListCreate.tags,
+        clonedFromId: capturedListCreate.clonedFromId,
+        _count: { items: 2, likes: 0 },
+      }),
+    },
+    listItem: {
+      createMany: async ({ data }: any) => {
+        capturedItemsCreate = data;
+        return { count: data.length };
+      },
+    },
+  });
+
+  const res = createResponse();
+  const { next, calls } = createNext();
+  await listController.cloneList(
+    {
+      params: { id: 'list-source' },
+      body: { title: 'My 90s Jazz Spin', isPublic: true },
+      user: { id: 'user-1' },
+    } as any,
+    res as any,
+    next as any,
+  );
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.statusCode, 201);
+  assert.equal(capturedListCreate.clonedFromId, 'list-source');
+  assert.equal(capturedListCreate.isRanked, true);
+  assert.deepEqual(capturedListCreate.tags, ['jazz', '90s']);
+  assert.equal(capturedItemsCreate.length, 2);
+  assert.equal(capturedItemsCreate[0].notes, 'Track 2 stands out.');
+  assert.equal(res.body.data.clonedFromId, 'list-source');
+  assert.equal(res.body.data.isRanked, true);
+  assert.deepEqual(res.body.data.tags, ['jazz', '90s']);
 });

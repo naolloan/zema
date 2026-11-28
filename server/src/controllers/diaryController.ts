@@ -5,6 +5,7 @@ import { prisma } from '../prisma';
 import { AuthRequest } from '../middleware/auth';
 import { releaseSummaryInclude, serializeReleaseSummary } from '../utils/serializers';
 import { TtlCache } from '../utils/ttlCache';
+import { normalizeTags, parseRatingValue } from '../utils/domain';
 
 const diaryEntryInclude: any = {
   user: {
@@ -22,6 +23,10 @@ const diaryEntryInclude: any = {
     select: {
       id: true,
       content: true,
+      ratingValue: true,
+      relisten: true,
+      containsSpoilers: true,
+      tags: true,
       createdAt: true,
       updatedAt: true,
       diaryEntryId: true,
@@ -101,33 +106,38 @@ export function clearDiaryControllerCaches() {
 class DiaryController {
   createDiaryEntry = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { releaseId, listenedAt, notes, createReview, reviewContent } = req.body;
+      const {
+        releaseId,
+        listenedAt,
+        notes,
+        rating,
+        relisten,
+        containsSpoilers,
+        tags,
+        createReview,
+        reviewContent,
+        isLiked,
+      } = req.body;
       const userId = (req as AuthRequest).user!.id;
       const normalizedReviewContent = typeof reviewContent === 'string' ? reviewContent.trim() : '';
+      const hasRatingInput = rating !== undefined && rating !== null && rating !== '' && rating !== 0;
+      const parsedRating = hasRatingInput ? parseRatingValue(rating) : null;
+
+      if (hasRatingInput && parsedRating === null) {
+        return next(createError('Rating value must be between 0.5 and 5 in 0.5 increments', 400));
+      }
 
       if (!releaseId || !listenedAt) {
         return next(createError('ReleaseId and listenedAt are required', 400));
       }
 
+      const normalizedTags = normalizeTags(tags);
+      const shouldCreateReview = createReview !== false && normalizedReviewContent.length > 0;
+
       const createdEntry = await prisma.$transaction(async (tx) => {
         const release = await tx.release.findUnique({ where: { id: releaseId } });
         if (!release) {
           throw createError('Release not found', 404);
-        }
-
-        if (createReview && normalizedReviewContent) {
-          const existingReview = await tx.review.findUnique({
-            where: {
-              userId_releaseId: {
-                userId,
-                releaseId,
-              },
-            },
-          });
-
-          if (existingReview) {
-            throw createError('You have already reviewed this release', 409);
-          }
         }
 
         const diaryEntry = await tx.diaryEntry.create({
@@ -136,6 +146,24 @@ class DiaryController {
             releaseId,
             listenedAt: new Date(listenedAt),
             notes: notes || null,
+            rating: parsedRating,
+            relisten: Boolean(relisten),
+            containsSpoilers: Boolean(containsSpoilers),
+            tags: normalizedTags,
+          },
+        });
+
+        await tx.releaseListen?.upsert({
+          where: {
+            userId_releaseId: {
+              userId,
+              releaseId,
+            },
+          },
+          update: {},
+          create: {
+            userId,
+            releaseId,
           },
         });
 
@@ -146,13 +174,57 @@ class DiaryController {
           },
         });
 
-        if (createReview && normalizedReviewContent) {
+        if (parsedRating !== null) {
+          await tx.rating?.upsert({
+            where: {
+              userId_releaseId: {
+                userId,
+                releaseId,
+              },
+            },
+            update: { value: parsedRating },
+            create: {
+              userId,
+              releaseId,
+              value: parsedRating,
+            },
+          });
+        }
+
+        if (isLiked === true) {
+          await tx.releaseLike?.upsert({
+            where: {
+              userId_releaseId: {
+                userId,
+                releaseId,
+              },
+            },
+            update: {},
+            create: {
+              userId,
+              releaseId,
+            },
+          });
+        } else if (isLiked === false) {
+          await tx.releaseLike?.deleteMany({
+            where: {
+              userId,
+              releaseId,
+            },
+          });
+        }
+
+        if (shouldCreateReview) {
           await tx.review.create({
             data: {
               content: normalizedReviewContent,
               userId,
               releaseId,
               diaryEntryId: diaryEntry.id,
+              ratingValue: parsedRating,
+              relisten: Boolean(relisten),
+              containsSpoilers: Boolean(containsSpoilers),
+              tags: normalizedTags,
             },
           });
         }
@@ -379,8 +451,19 @@ class DiaryController {
   updateDiaryEntry = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { listenedAt, notes } = req.body;
+      const { listenedAt, notes, rating, relisten, containsSpoilers, tags } = req.body;
       const userId = (req as AuthRequest).user!.id;
+
+      const hasRatingInput = rating !== undefined && rating !== null && rating !== '' && rating !== 0;
+      const parsedRating = rating === null || rating === 0
+        ? null
+        : hasRatingInput
+          ? parseRatingValue(rating)
+          : undefined;
+
+      if (hasRatingInput && parsedRating === null) {
+        return next(createError('Rating value must be between 0.5 and 5 in 0.5 increments', 400));
+      }
 
       const diaryEntry = await prisma.diaryEntry.findUnique({ where: { id } });
       if (!diaryEntry) {
@@ -391,11 +474,17 @@ class DiaryController {
         return next(createError('You can only update your own diary entries', 403));
       }
 
+      const normalizedTags = tags !== undefined ? normalizeTags(tags) : undefined;
+
       const updatedEntry = await prisma.diaryEntry.update({
         where: { id },
         data: {
           listenedAt: listenedAt ? new Date(listenedAt) : diaryEntry.listenedAt,
           notes: notes !== undefined ? notes : diaryEntry.notes,
+          ...(parsedRating !== undefined ? { rating: parsedRating } : {}),
+          ...(relisten !== undefined ? { relisten: Boolean(relisten) } : {}),
+          ...(containsSpoilers !== undefined ? { containsSpoilers: Boolean(containsSpoilers) } : {}),
+          ...(normalizedTags !== undefined ? { tags: normalizedTags } : {}),
         },
         include: diaryEntryInclude,
       });
@@ -458,10 +547,22 @@ class DiaryController {
       ratings.map((rating) => [`${rating.userId}:${rating.releaseId}`, rating]),
     );
 
-    return entries.map((entry) => ({
-      ...entry,
-      rating: ratingMap.get(`${entry.userId}:${entry.releaseId}`) ?? null,
-    }));
+    return entries.map((entry) => {
+      const snapshotRating =
+        typeof entry.rating === 'number'
+          ? {
+              id: entry.id,
+              value: entry.rating,
+              createdAt: entry.createdAt ?? entry.listenedAt,
+              updatedAt: entry.createdAt ?? entry.listenedAt,
+            }
+          : null;
+
+      return {
+        ...entry,
+        rating: snapshotRating ?? ratingMap.get(`${entry.userId}:${entry.releaseId}`) ?? null,
+      };
+    });
   }
 
   private serializeDiaryEntry(entry: any) {
@@ -469,11 +570,23 @@ class DiaryController {
       return entry;
     }
 
+    const rating = typeof entry.rating === 'number'
+      ? {
+          id: entry.id,
+          value: entry.rating,
+          createdAt: entry.createdAt ?? entry.listenedAt,
+          updatedAt: entry.createdAt ?? entry.listenedAt,
+        }
+      : (entry.rating ?? null);
+
     return {
       ...entry,
+      relisten: Boolean(entry.relisten),
+      containsSpoilers: Boolean(entry.containsSpoilers),
+      tags: entry.tags ?? [],
       release: entry.release ? serializeReleaseSummary(entry.release) : null,
       review: entry.review ?? null,
-      rating: entry.rating ?? null,
+      rating,
     };
   }
 }

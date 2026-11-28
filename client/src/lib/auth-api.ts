@@ -365,10 +365,25 @@ export async function removeWantToHear(releaseId: string): Promise<void> {
   await api.delete(`/releases/${releaseId}/want-to-hear`)
 }
 
+export async function markReleaseListened(releaseId: string): Promise<{ releaseId: string; isListened: boolean }> {
+  const response = await api.post(`/releases/${releaseId}/listen`)
+  return response.data.data as { releaseId: string; isListened: boolean }
+}
+
+export async function unmarkReleaseListened(releaseId: string): Promise<{ releaseId: string; isListened: boolean }> {
+  const response = await api.delete(`/releases/${releaseId}/listen`)
+  return response.data.data as { releaseId: string; isListened: boolean }
+}
+
 export async function createDiaryEntry(payload: {
   releaseId: string
   listenedAt: string
   notes?: string
+  rating?: number
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
+  isLiked?: boolean
   createReview?: boolean
   reviewContent?: string
 }): Promise<DiaryEntry> {
@@ -379,6 +394,10 @@ export async function createDiaryEntry(payload: {
 export async function updateDiaryEntry(entryId: string, payload: {
   listenedAt?: string
   notes?: string | null
+  rating?: number | null
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
 }): Promise<DiaryEntry> {
   const response = await api.put(`/diary/${entryId}`, payload)
   return response.data.data as DiaryEntry
@@ -388,7 +407,15 @@ export async function deleteDiaryEntry(entryId: string): Promise<void> {
   await api.delete(`/diary/${entryId}`)
 }
 
-export async function createReview(payload: { releaseId: string; content: string }): Promise<Review> {
+export async function createReview(payload: {
+  releaseId: string
+  content: string
+  rating?: number
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
+  diaryEntryId?: string
+}): Promise<Review> {
   const response = await api.post('/reviews', payload)
   return response.data.data as Review
 }
@@ -398,7 +425,12 @@ export async function getReviewById(reviewId: string): Promise<Review> {
   return response.data.data as Review
 }
 
-export async function updateReview(reviewId: string, payload: { content: string }): Promise<Review> {
+export async function updateReview(reviewId: string, payload: {
+  content: string
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
+}): Promise<Review> {
   const response = await api.put(`/reviews/${reviewId}`, payload)
   return response.data.data as Review
 }
@@ -464,13 +496,35 @@ export async function getListById(listId: string): Promise<List> {
   return response.data.data as List
 }
 
-export async function createList(payload: { title: string; description?: string; category?: ListCategory; isPublic?: boolean }): Promise<List> {
+export async function createList(payload: {
+  title: string
+  description?: string
+  category?: ListCategory
+  isPublic?: boolean
+  isRanked?: boolean
+  tags?: string[]
+}): Promise<List> {
   const response = await api.post('/lists', payload)
   return response.data.data as List
 }
 
-export async function updateList(listId: string, payload: { title?: string; description?: string; category?: ListCategory; isPublic?: boolean }): Promise<List> {
+export async function updateList(listId: string, payload: {
+  title?: string
+  description?: string
+  category?: ListCategory
+  isPublic?: boolean
+  isRanked?: boolean
+  tags?: string[]
+}): Promise<List> {
   const response = await api.put(`/lists/${listId}`, payload)
+  return response.data.data as List
+}
+
+export async function cloneList(listId: string, payload?: {
+  title?: string
+  isPublic?: boolean
+}): Promise<List> {
+  const response = await api.post(`/lists/${listId}/clone`, payload || {})
   return response.data.data as List
 }
 

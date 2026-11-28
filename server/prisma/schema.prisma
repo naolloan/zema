@@ -40,6 +40,7 @@ model User {
   reviewComments    ReviewComment[]
   listComments      ListComment[]
   wantToHear        WantToHear[]
+  releaseListens    ReleaseListen[]
   notificationReads NotificationRead[]
   activities        Activity[]          @relation("ActivityActor")
   subjectActivities Activity[]          @relation("ActivitySubject")
@@ -126,6 +127,9 @@ model Release {
   description    String?       @db.Text
   label          String?
   copyrights     String[]      @default([])
+  genres         String[]      @default([])
+  country        String?
+  language       String?
   spotifyPopularity Int?
   wikidataId     String?
   wikipediaUrl   String?
@@ -140,10 +144,12 @@ model Release {
   favorites      Favorite[]
   likes          ReleaseLike[]
   wantToHear     WantToHear[]
+  listens        ReleaseListen[]
   listItems      ListItem[]
   artistCredits  ArtistCredit[]
   activities     Activity[]
 
+  @@index([genres], type: Gin)
   @@index([type, releaseDate])
   @@index([releaseDate])
   @@index([title])
@@ -214,21 +220,26 @@ enum ArtistRole {
 }
 
 model Review {
-  id           String          @id @default(cuid())
-  content      String          @db.Text
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  userId       String
-  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  releaseId    String
-  release      Release         @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  diaryEntryId String?         @unique
-  diaryEntry   DiaryEntry?     @relation(fields: [diaryEntryId], references: [id], onDelete: SetNull)
-  likes        ReviewLike[]
-  comments     ReviewComment[]
-  activities   Activity[]
+  id               String          @id @default(cuid())
+  content          String          @db.Text
+  ratingValue      Float?
+  relisten         Boolean         @default(false)
+  containsSpoilers Boolean         @default(false)
+  tags             String[]        @default([])
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  releaseId        String
+  release          Release         @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  diaryEntryId     String?         @unique
+  diaryEntry       DiaryEntry?     @relation(fields: [diaryEntryId], references: [id], onDelete: SetNull)
+  likes            ReviewLike[]
+  comments         ReviewComment[]
+  activities       Activity[]
 
-  @@unique([userId, releaseId])
+  @@index([userId, releaseId, createdAt])
+  @@index([tags], type: Gin)
   @@index([createdAt, releaseId])
   @@index([releaseId, createdAt])
   @@map("reviews")
@@ -339,17 +350,36 @@ model WantToHear {
   @@map("want_to_hear")
 }
 
-model DiaryEntry {
-  id         String    @id @default(cuid())
-  listenedAt DateTime
-  notes      String?   @db.Text
-  createdAt  DateTime  @default(now())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  releaseId  String
-  release    Release   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  review     Review?
+model ReleaseListen {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  releaseId String
+  release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, releaseId])
+  @@index([releaseId, createdAt])
+  @@index([userId, createdAt])
+  @@map("release_listens")
+}
+
+model DiaryEntry {
+  id               String    @id @default(cuid())
+  listenedAt       DateTime
+  notes            String?   @db.Text
+  rating           Float?
+  relisten         Boolean   @default(false)
+  containsSpoilers Boolean   @default(false)
+  tags             String[]  @default([])
+  createdAt        DateTime  @default(now())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  releaseId        String
+  release          Release   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  review           Review?
+
+  @@index([tags], type: Gin)
   @@index([createdAt, releaseId])
   @@index([releaseId, createdAt])
   @@index([userId, listenedAt, id])
@@ -357,20 +387,27 @@ model DiaryEntry {
 }
 
 model List {
-  id          String     @id @default(cuid())
-  title       String
-  description String?    @db.Text
-  category    ListCategory @default(MIXED)
-  isPublic    Boolean    @default(false)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-  userId      String
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items       ListItem[]
-  likes       ListLike[]
-  comments    ListComment[]
-  activities  Activity[]
+  id           String        @id @default(cuid())
+  title        String
+  description  String?       @db.Text
+  category     ListCategory  @default(MIXED)
+  isPublic     Boolean       @default(false)
+  isRanked     Boolean       @default(false)
+  tags         String[]      @default([])
+  clonedFromId String?
+  clonedFrom   List?         @relation("ListClones", fields: [clonedFromId], references: [id], onDelete: SetNull)
+  clones       List[]        @relation("ListClones")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items        ListItem[]
+  likes        ListLike[]
+  comments     ListComment[]
+  activities   Activity[]
 
+  @@index([tags], type: Gin)
+  @@index([clonedFromId])
   @@index([userId, createdAt])
   @@index([isPublic, createdAt])
   @@map("lists")
@@ -466,6 +503,7 @@ model ListComment {
 enum ActivityType {
   REVIEW
   LOG
+  LISTEN
   RATING
   LIST_CREATE
   LIST_LIKE

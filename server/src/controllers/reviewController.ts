@@ -4,6 +4,7 @@ import { prisma } from '../prisma';
 import { AuthRequest } from '../middleware/auth';
 import { reviewInclude, serializeReview } from '../utils/serializers';
 import { getRecentReviewFeed } from '../services/publicFeedService';
+import { normalizeTags, parseRatingValue } from '../utils/domain';
 
 
 class ReviewController {
@@ -22,7 +23,15 @@ class ReviewController {
 
   async createReview(req: Request, res: Response, next: NextFunction) {
     try {
-      const { content, releaseId } = req.body;
+      const {
+        content,
+        releaseId,
+        rating,
+        relisten,
+        containsSpoilers,
+        tags,
+        diaryEntryId,
+      } = req.body;
       const userId = (req as AuthRequest).user!.id;
       const normalizedContent = typeof content === 'string' ? content.trim() : '';
 
@@ -30,32 +39,77 @@ class ReviewController {
         return next(createError('Content and releaseId are required', 400));
       }
 
+      const hasRatingInput = rating !== undefined && rating !== null && rating !== '' && rating !== 0;
+      const parsedRating = hasRatingInput ? parseRatingValue(rating) : null;
+      if (hasRatingInput && parsedRating === null) {
+        return next(createError('Rating value must be between 0.5 and 5 in 0.5 increments', 400));
+      }
+
       const release = await prisma.release.findUnique({ where: { id: releaseId } });
       if (!release) {
         return next(createError('Release not found', 404));
       }
 
-      const existingReview = await prisma.review.findUnique({
-        where: {
-          userId_releaseId: {
-            userId,
-            releaseId,
-          },
-        },
-      });
+      const normalizedTags = normalizeTags(tags);
 
-      if (existingReview) {
-        return next(createError('You have already reviewed this release', 409));
-      }
+      const createData = {
+        content: normalizedContent,
+        userId,
+        releaseId,
+        ratingValue: parsedRating,
+        relisten: Boolean(relisten),
+        containsSpoilers: Boolean(containsSpoilers),
+        tags: normalizedTags,
+        ...(typeof diaryEntryId === 'string' && diaryEntryId ? { diaryEntryId } : {}),
+      };
 
-      const review = await prisma.review.create({
-        data: {
-          content: normalizedContent,
-          userId,
-          releaseId,
-        },
-        include: reviewInclude,
-      });
+      const review = parsedRating !== null
+        ? await prisma.$transaction(async (tx) => {
+            await tx.rating.upsert({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId,
+                },
+              },
+              update: { value: parsedRating },
+              create: {
+                userId,
+                releaseId,
+                value: parsedRating,
+              },
+            });
+
+            await tx.releaseListen?.upsert({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId,
+                },
+              },
+              update: {},
+              create: {
+                userId,
+                releaseId,
+              },
+            });
+
+            await tx.wantToHear?.deleteMany({
+              where: {
+                userId,
+                releaseId,
+              },
+            });
+
+            return tx.review.create({
+              data: createData,
+              include: reviewInclude,
+            });
+          })
+        : await prisma.review.create({
+            data: createData,
+            include: reviewInclude,
+          });
 
       res.status(201).json({
         success: true,
@@ -69,7 +123,7 @@ class ReviewController {
   async updateReview(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const { content } = req.body;
+      const { content, relisten, containsSpoilers, tags } = req.body;
       const userId = (req as AuthRequest).user!.id;
       const normalizedContent = typeof content === 'string' ? content.trim() : '';
 
@@ -86,9 +140,16 @@ class ReviewController {
         return next(createError('You can only update your own reviews', 403));
       }
 
+      const normalizedTags = tags !== undefined ? normalizeTags(tags) : undefined;
+
       const updatedReview = await prisma.review.update({
         where: { id },
-        data: { content: normalizedContent },
+        data: {
+          content: normalizedContent,
+          ...(relisten !== undefined ? { relisten: Boolean(relisten) } : {}),
+          ...(containsSpoilers !== undefined ? { containsSpoilers: Boolean(containsSpoilers) } : {}),
+          ...(normalizedTags !== undefined ? { tags: normalizedTags } : {}),
+        },
         include: reviewInclude,
       });
 
@@ -178,7 +239,9 @@ class ReviewController {
           const key = `${review.user.id}:${review.release.id}`;
           return {
             ...serializeReview(review, likedReviewIds.has(review.id)),
-            rating: ratingMap.get(key) ?? null,
+            rating: typeof review.ratingValue === 'number'
+              ? { value: review.ratingValue }
+              : (ratingMap.get(key) ?? null),
             reviewerLikedRelease: reviewerLikeSet.has(key),
           };
         }),
@@ -275,7 +338,9 @@ class ReviewController {
           const key = `${review.user.id}:${review.release.id}`;
           return {
             ...serializeReview(review, likedReviewIds.has(review.id)),
-            rating: ratingMap.get(key) ?? null,
+            rating: typeof review.ratingValue === 'number'
+              ? { value: review.ratingValue }
+              : (ratingMap.get(key) ?? null),
             reviewerLikedRelease: reviewerLikeSet.has(key),
           };
         }),

@@ -151,6 +151,9 @@ export interface Release {
   description?: string | null
   label?: string | null
   copyrights?: string[]
+  genres?: string[]
+  country?: string | null
+  language?: string | null
   spotifyPopularity?: number | null
   wikidataId?: string | null
   wikipediaUrl?: string | null
@@ -171,6 +174,7 @@ export interface Release {
   userRating?: UserRatingSummary | null
   isLiked?: boolean
   isWantToHear?: boolean
+  isListened?: boolean
   isLogged?: boolean
 }
 
@@ -209,6 +213,9 @@ export interface Review {
   isLiked?: boolean
   reviewerLikedRelease?: boolean
   diaryEntryId?: string | null
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
   comments: ReviewComment[]
 }
 
@@ -236,6 +243,9 @@ export interface DiaryEntry {
   id: string
   listenedAt: string
   notes: string | null
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
   createdAt?: string
   user?: User
   release: Release
@@ -336,6 +346,9 @@ export interface List {
   description: string | null
   category: 'MIXED' | 'ALBUMS' | 'SINGLES' | 'EPS' | 'MIXTAPES'
   isPublic: boolean
+  isRanked?: boolean
+  tags?: string[]
+  clonedFromId?: string | null
   createdAt: string
   updatedAt: string
   user: User
@@ -408,7 +421,7 @@ export interface HomepageData {
 
 export interface ActivityItem {
   id: string
-  type: 'REVIEW' | 'LOG' | 'RATING' | 'LIST_CREATE' | 'LIST_LIKE' | 'REVIEW_LIKE' | 'RELEASE_LIKE' | 'FOLLOW' | 'WATCHLIST_ADD'
+  type: 'REVIEW' | 'LOG' | 'LISTEN' | 'RATING' | 'LIST_CREATE' | 'LIST_LIKE' | 'REVIEW_LIKE' | 'RELEASE_LIKE' | 'FOLLOW' | 'WATCHLIST_ADD'
   createdAt: string
   actor: User
   subjectUser: User | null

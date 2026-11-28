@@ -266,6 +266,11 @@ export function getReleaseCatalog(filters: ReleaseCatalogFilters) {
         candidatePredicates.push(Prisma.sql`(
           EXISTS (
             SELECT 1
+            FROM unnest(release."genres") AS g
+            WHERE g ILIKE ${genrePattern}
+          )
+          OR EXISTS (
+            SELECT 1
             FROM unnest(primary_artist."spotifyGenres") AS g
             WHERE g ILIKE ${genrePattern}
           )

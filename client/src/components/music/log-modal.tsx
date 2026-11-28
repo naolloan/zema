@@ -6,8 +6,9 @@ import type { Release } from '@/types'
 import { CoverArt } from './cover-art'
 import { ArtistCreditLine } from './artist-credit-line'
 import { RatingPicker } from './rating-picker'
-import { searchMusic, toggleReleaseLike } from '@/lib/music-api'
-import { createDiaryEntry, createReview } from '@/lib/auth-api'
+import { searchMusic } from '@/lib/music-api'
+import { createDiaryEntry } from '@/lib/auth-api'
+import { parseTagInput } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 
 interface LogModalProps {
@@ -30,6 +31,9 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
   const [isLiked, setIsLiked] = useState<boolean>(Boolean(initialRelease?.isLiked))
   const [reviewContent, setReviewContent] = useState('')
   const [isReListen, setIsReListen] = useState(false)
+  const [containsSpoilers, setContainsSpoilers] = useState(false)
+  const [tagsInput, setTagsInput] = useState('')
+  const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -37,6 +41,7 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
       setSelectedRelease(initialRelease)
       setRating(initialRelease.userRating?.value || 0)
       setIsLiked(Boolean(initialRelease.isLiked))
+      setIsReListen(Boolean(initialRelease.isListened || initialRelease.isLogged))
     }
   }, [initialRelease])
 
@@ -65,32 +70,31 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
     e.preventDefault()
     if (!selectedRelease || !user || submitting) return
     setSubmitting(true)
+    setError(null)
 
     try {
-      // 1. Create Diary entry
+      const trimmedReview = reviewContent.trim()
+      const parsedTags = parseTagInput(tagsInput)
+
       await createDiaryEntry({
         releaseId: selectedRelease.id,
-        listenedAt: new Date(listenedAt).toISOString(),
-        notes: isReListen ? '[Re-listened] ' : undefined,
+        listenedAt: new Date(`${listenedAt}T12:00:00.000Z`).toISOString(),
+        rating: rating > 0 ? rating : undefined,
+        relisten: isReListen,
+        containsSpoilers,
+        tags: parsedTags.length ? parsedTags : undefined,
+        isLiked,
+        createReview: Boolean(trimmedReview),
+        reviewContent: trimmedReview || undefined,
       })
 
-      // 2. Create review if review text written
-      if (reviewContent.trim()) {
-        await createReview({
-          releaseId: selectedRelease.id,
-          content: reviewContent.trim(),
-        })
-      }
-
-      // 3. Like release if toggled
-      if (isLiked !== Boolean(selectedRelease.isLiked)) {
-        await toggleReleaseLike(selectedRelease.id)
-      }
-
+      setReviewContent('')
+      setTagsInput('')
+      setContainsSpoilers(false)
       onLogged?.()
       onClose()
-    } catch (err) {
-      console.error('Failed to log release:', err)
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Unable to save entry. Please try again.')
     } finally {
       setSubmitting(false)
     }
@@ -224,6 +228,31 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
                 className="z-input w-full border border-white/10 bg-[#14181c] p-3 text-sm text-white placeholder-white/40 outline-none focus:border-[#00c030]"
               />
             </div>
+
+            <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#678]">Tags (Comma-separated)</label>
+                <input
+                  type="text"
+                  value={tagsInput}
+                  onChange={(e) => setTagsInput(e.target.value)}
+                  placeholder="vinyl, late night, 2026"
+                  className="z-input h-10 w-full border border-white/10 bg-[#14181c] px-3 text-sm text-white placeholder-white/40 outline-none focus:border-[#00c030]"
+                />
+              </div>
+
+              <label className="flex h-10 items-center gap-2 text-xs font-semibold text-white/75">
+                <input
+                  type="checkbox"
+                  checked={containsSpoilers}
+                  onChange={(e) => setContainsSpoilers(e.target.checked)}
+                  className="h-4 w-4 accent-[#00c030]"
+                />
+                Contains spoilers
+              </label>
+            </div>
+
+            {error ? <p className="text-xs text-[#ffb4a2]">{error}</p> : null}
 
             {/* Submit Button */}
             <div className="flex items-center justify-end gap-3 pt-2">

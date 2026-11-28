@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { BookmarkPlus, BookOpen, Heart, Star, X } from 'lucide-react'
+import { BookmarkPlus, BookOpen, Eye, Heart, Star, X } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import { RatingPicker } from '@/components/music/rating-picker'
 import type { Release } from '@/types'
@@ -12,12 +12,14 @@ import {
   createDiaryEntry,
   createReview,
   getMyDiary,
+  markReleaseListened,
   rateRelease,
   removeReleaseLike,
   removeReleaseRating,
   removeWantToHear,
+  unmarkReleaseListened,
 } from '@/lib/auth-api'
-import { formatRatingValue } from '@/lib/utils'
+import { formatRatingValue, parseTagInput } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 
 interface ReleaseActionPanelProps {
@@ -40,6 +42,7 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
   const [logOpen, setLogOpen] = useState(false)
   const [pendingRating, setPendingRating] = useState<number | null>(null)
   const [likePending, setLikePending] = useState(false)
+  const [listenPending, setListenPending] = useState(false)
   const [watchlistPending, setWatchlistPending] = useState(false)
   const [logPending, setLogPending] = useState(false)
   const [loggedLoading, setLoggedLoading] = useState(false)
@@ -49,6 +52,9 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
     listenedAt: todayValue(),
     rating: release.userRating?.value ?? 0,
     review: '',
+    relisten: Boolean(release.isListened || release.isLogged),
+    containsSpoilers: false,
+    tags: '',
     diary: true,
   })
 
@@ -61,26 +67,26 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
 
   useEffect(() => {
     async function loadLoggedState() {
-      if (!user?.id) return
+      if (!user?.id || release.isLogged !== undefined) return
 
       setLoggedLoading(true)
       try {
         const diaryEntries = await getMyDiary(1, 0, release.id)
         const isLogged = diaryEntries.pagination.total > 0
-        if (release.isLogged !== isLogged) {
-          onReleaseChange({ ...release, isLogged })
-        }
+        onReleaseChange({
+          ...release,
+          isLogged,
+          isListened: release.isListened ?? isLogged,
+        })
       } catch {
-        if (release.isLogged === undefined) {
-          onReleaseChange({ ...release, isLogged: false })
-        }
+        onReleaseChange({ ...release, isLogged: false })
       } finally {
         setLoggedLoading(false)
       }
     }
 
     loadLoggedState()
-  }, [onReleaseChange, release.id, release.isLogged, user?.id])
+  }, [onReleaseChange, release, user?.id])
 
   if (!user) {
     return (
@@ -99,7 +105,12 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
     setPendingRating(value)
 
     const previousRelease = release
-    onReleaseChange({ ...release, userRating: { id: release.userRating?.id || 'local', value } })
+    onReleaseChange({
+      ...release,
+      isListened: true,
+      isWantToHear: false,
+      userRating: { id: release.userRating?.id || 'local', value },
+    })
 
     try {
       await rateRelease(release.id, value)
@@ -164,6 +175,38 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
     }
   }
 
+  async function handleListenToggle() {
+    if (listenPending) return
+
+    setError(null)
+    setMessage(null)
+    setListenPending(true)
+    const previousRelease = release
+    const currentlyListened = Boolean(release.isListened || release.isLogged)
+    const nextIsListened = !currentlyListened
+
+    onReleaseChange({
+      ...release,
+      isListened: nextIsListened,
+      isWantToHear: nextIsListened ? false : release.isWantToHear,
+    })
+
+    try {
+      if (currentlyListened) {
+        await unmarkReleaseListened(release.id)
+        setMessage('Removed from listened.')
+      } else {
+        await markReleaseListened(release.id)
+        setMessage('Marked as listened.')
+      }
+    } catch (caught: any) {
+      onReleaseChange(previousRelease)
+      setError(getErrorMessage(caught, 'Unable to update listened state.'))
+    } finally {
+      setListenPending(false)
+    }
+  }
+
   async function handleWatchlistToggle() {
     if (watchlistPending) return
 
@@ -206,31 +249,54 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
 
     onReleaseChange({
       ...release,
-      isLogged: true,
+      isListened: true,
+      isLogged: logForm.diary ? true : release.isLogged,
       isWantToHear: false,
       counts: nextCounts,
       userRating: logForm.rating ? { id: release.userRating?.id || 'local', value: logForm.rating } : release.userRating,
     })
 
     try {
-      if (logForm.rating) {
-        await rateRelease(release.id, logForm.rating)
-      }
-
       const reviewContent = logForm.review.trim()
+      const parsedTags = parseTagInput(logForm.tags)
+
       if (logForm.diary) {
         await createDiaryEntry({
           releaseId: release.id,
           listenedAt: new Date(`${logForm.listenedAt}T12:00:00.000Z`).toISOString(),
+          rating: logForm.rating || undefined,
+          relisten: logForm.relisten,
+          containsSpoilers: logForm.containsSpoilers,
+          tags: parsedTags.length ? parsedTags : undefined,
           createReview: reviewContent.length > 0,
           reviewContent: reviewContent || undefined,
         })
-      } else if (reviewContent.length > 0) {
-        await createReview({ releaseId: release.id, content: reviewContent })
+      } else {
+        if (logForm.rating) {
+          await rateRelease(release.id, logForm.rating)
+        }
+        if (reviewContent.length > 0) {
+          await createReview({
+            releaseId: release.id,
+            content: reviewContent,
+            rating: logForm.rating || undefined,
+            relisten: logForm.relisten,
+            containsSpoilers: logForm.containsSpoilers,
+            tags: parsedTags.length ? parsedTags : undefined,
+          })
+        }
       }
 
       setLogOpen(false)
-      setLogForm({ listenedAt: todayValue(), rating: logForm.rating, review: '', diary: true })
+      setLogForm({
+        listenedAt: todayValue(),
+        rating: logForm.rating,
+        review: '',
+        relisten: true,
+        containsSpoilers: false,
+        tags: '',
+        diary: true,
+      })
       setMessage(logForm.diary ? 'Logged to diary.' : 'Review posted.')
       onDiaryCreated?.()
     } catch (caught: any) {
@@ -242,26 +308,35 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
   }
 
   const actionButtonClass = 'flex h-16 flex-col items-center justify-center gap-1 border border-white/10 bg-white/[0.035] text-xs font-semibold uppercase tracking-[0.12em] text-white/72 transition hover:border-white/18 hover:bg-white/[0.07] hover:text-white disabled:opacity-55'
+  const isListened = Boolean(release.isListened || release.isLogged)
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 overflow-hidden border border-white/10">
-        <button type="button" onClick={() => setRatingOpen((current) => !current)} className={actionButtonClass}>
-          <Star className={release.userRating ? 'h-5 w-5 fill-current text-[#f0b429]' : 'h-5 w-5'} />
-          {release.userRating ? formatRatingValue(release.userRating.value) : 'Rate'}
-        </button>
-        <button type="button" onClick={handleLikeToggle} disabled={likePending} className={actionButtonClass}>
-          <Heart className={release.isLiked ? 'h-5 w-5 fill-current text-[#ff7b54]' : 'h-5 w-5'} />
-          Like
-        </button>
-        <button type="button" onClick={handleWatchlistToggle} disabled={watchlistPending || loggedLoading} className={actionButtonClass}>
-          <BookmarkPlus className={release.isWantToHear ? 'h-5 w-5 text-[#8ecae6]' : 'h-5 w-5'} />
-          Watchlist
-        </button>
-        <button type="button" onClick={() => setLogOpen(true)} disabled={logPending} className={actionButtonClass}>
-          <BookOpen className={release.isLogged ? 'h-5 w-5 text-[#48c774]' : 'h-5 w-5'} />
-          {release.isLogged ? 'Logged' : 'Log'}
-        </button>
+      <div className="overflow-hidden border border-white/10">
+        <div className="grid grid-cols-3">
+          <button type="button" onClick={handleListenToggle} disabled={listenPending} className={actionButtonClass}>
+            <Eye className={isListened ? 'h-5 w-5 text-[#00c030]' : 'h-5 w-5'} />
+            {isListened ? 'Listened' : 'Listen'}
+          </button>
+          <button type="button" onClick={handleLikeToggle} disabled={likePending} className={actionButtonClass}>
+            <Heart className={release.isLiked ? 'h-5 w-5 fill-current text-[#ff7b54]' : 'h-5 w-5'} />
+            Like
+          </button>
+          <button type="button" onClick={handleWatchlistToggle} disabled={watchlistPending || loggedLoading} className={actionButtonClass}>
+            <BookmarkPlus className={release.isWantToHear ? 'h-5 w-5 text-[#8ecae6]' : 'h-5 w-5'} />
+            Watchlist
+          </button>
+        </div>
+        <div className="grid grid-cols-2">
+          <button type="button" onClick={() => setRatingOpen((current) => !current)} className={actionButtonClass}>
+            <Star className={release.userRating ? 'h-5 w-5 fill-current text-[#f0b429]' : 'h-5 w-5'} />
+            {release.userRating ? formatRatingValue(release.userRating.value) : 'Rate'}
+          </button>
+          <button type="button" onClick={() => setLogOpen(true)} disabled={logPending} className={actionButtonClass}>
+            <BookOpen className={release.isLogged ? 'h-5 w-5 text-[#48c774]' : 'h-5 w-5'} />
+            {release.isLogged ? 'Logged' : 'Log'}
+          </button>
+        </div>
       </div>
 
       {ratingOpen ? (
@@ -327,15 +402,48 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
                 />
               </label>
 
-              <label className="flex items-center gap-3 text-sm text-white/70">
+              <label className="block text-xs font-semibold uppercase tracking-[0.18em] text-white/42">
+                Tags
                 <input
-                  type="checkbox"
-                  checked={logForm.diary}
-                  onChange={(event) => setLogForm((current) => ({ ...current, diary: event.target.checked }))}
-                  className="h-4 w-4 accent-[#8ecae6]"
+                  type="text"
+                  value={logForm.tags}
+                  onChange={(event) => setLogForm((current) => ({ ...current, tags: event.target.value }))}
+                  placeholder="vinyl, late night, 2026"
+                  className="z-input mt-2 h-10 w-full border border-white/10 bg-[#14181c] px-4 text-sm text-white outline-none focus:border-[#00c030]"
                 />
-                Add this to my diary
               </label>
+
+              <div className="flex flex-wrap gap-5">
+                <label className="flex items-center gap-2.5 text-sm text-white/70">
+                  <input
+                    type="checkbox"
+                    checked={logForm.diary}
+                    onChange={(event) => setLogForm((current) => ({ ...current, diary: event.target.checked }))}
+                    className="h-4 w-4 accent-[#8ecae6]"
+                  />
+                  Add to diary
+                </label>
+
+                <label className="flex items-center gap-2.5 text-sm text-white/70">
+                  <input
+                    type="checkbox"
+                    checked={logForm.relisten}
+                    onChange={(event) => setLogForm((current) => ({ ...current, relisten: event.target.checked }))}
+                    className="h-4 w-4 accent-[#00c030]"
+                  />
+                  Re-listen
+                </label>
+
+                <label className="flex items-center gap-2.5 text-sm text-white/70">
+                  <input
+                    type="checkbox"
+                    checked={logForm.containsSpoilers}
+                    onChange={(event) => setLogForm((current) => ({ ...current, containsSpoilers: event.target.checked }))}
+                    className="h-4 w-4 accent-[#ff8000]"
+                  />
+                  Spoilers
+                </label>
+              </div>
             </div>
 
             <button

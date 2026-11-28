@@ -20,28 +20,7 @@ import {
   serializeReview,
   serializeUserSummary,
 } from '../utils/serializers';
-
-const ALLOWED_RATING_VALUES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
-
-function parseRatingValue(value: unknown) {
-  const parsedValue =
-    typeof value === 'number'
-      ? value
-      : typeof value === 'string'
-        ? Number.parseFloat(value)
-        : Number.NaN;
-
-  if (!Number.isFinite(parsedValue)) {
-    return null;
-  }
-
-  const normalizedValue = Math.round(parsedValue * 2) / 2;
-  if (!ALLOWED_RATING_VALUES.includes(normalizedValue)) {
-    return null;
-  }
-
-  return normalizedValue;
-}
+import { parseRatingValue } from '../utils/domain';
 
 class ReleaseController {
   constructor() {
@@ -62,6 +41,8 @@ class ReleaseController {
     this.removeFromFavorites = this.removeFromFavorites.bind(this);
     this.addToWantToHear = this.addToWantToHear.bind(this);
     this.removeFromWantToHear = this.removeFromWantToHear.bind(this);
+    this.markListened = this.markListened.bind(this);
+    this.unmarkListened = this.unmarkListened.bind(this);
   }
 
   getReleases = async (req: Request, res: Response, next: NextFunction) => {
@@ -81,16 +62,32 @@ class ReleaseController {
         : [];
       const releaseMap = new Map(releases.map((release) => [release.id, release]));
       const userId = (req as AuthRequest).user?.id;
-      const likedReleaseIds = userId && releaseIds.length
-        ? new Set(
-            (
-              await prisma.releaseLike.findMany({
-                where: { userId, releaseId: { in: releaseIds } },
-                select: { releaseId: true },
-              })
-            ).map((like) => like.releaseId),
-          )
-        : null;
+      const [likedRows, listenedRows, wantToHearRows, loggedRows] = userId && releaseIds.length
+        ? await Promise.all([
+            prisma.releaseLike.findMany({
+              where: { userId, releaseId: { in: releaseIds } },
+              select: { releaseId: true },
+            }),
+            prisma.releaseListen.findMany({
+              where: { userId, releaseId: { in: releaseIds } },
+              select: { releaseId: true },
+            }),
+            prisma.wantToHear.findMany({
+              where: { userId, releaseId: { in: releaseIds } },
+              select: { releaseId: true },
+            }),
+            prisma.diaryEntry.findMany({
+              where: { userId, releaseId: { in: releaseIds } },
+              select: { releaseId: true },
+              distinct: ['releaseId'],
+            }),
+          ])
+        : [[], [], [], []];
+
+      const likedReleaseIds = new Set(likedRows.map((entry) => entry.releaseId));
+      const listenedReleaseIds = new Set(listenedRows.map((entry) => entry.releaseId));
+      const wantToHearIds = new Set(wantToHearRows.map((entry) => entry.releaseId));
+      const loggedReleaseIds = new Set(loggedRows.map((entry) => entry.releaseId));
 
       const data = catalog.items.flatMap((item) => {
         const release = releaseMap.get(item.releaseId);
@@ -98,13 +95,19 @@ class ReleaseController {
           return [];
         }
 
+        const isLogged = loggedReleaseIds.has(item.releaseId);
+        const isListened = listenedReleaseIds.has(item.releaseId) || isLogged;
+
         return [{
           ...serializeReleaseSummary({
             ...release,
             averageRating: item.averageRating,
             ratingCount: item.ratingCount,
           }),
-          isLiked: likedReleaseIds ? likedReleaseIds.has(item.releaseId) : false,
+          isLiked: likedReleaseIds.has(item.releaseId),
+          isListened,
+          isLogged,
+          isWantToHear: wantToHearIds.has(item.releaseId),
         }];
       });
 
@@ -266,6 +269,8 @@ class ReleaseController {
         userRating,
         releaseLike,
         wantToHear,
+        releaseListen,
+        diaryEntry,
       ] = await Promise.all([
         getReleaseStats(release.id),
         this.getReleaseRanking(release.id, release.type),
@@ -304,10 +309,32 @@ class ReleaseController {
               },
             })
           : Promise.resolve(null),
+        userId
+          ? prisma.releaseListen.findUnique({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId: release.id,
+                },
+              },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
+        userId
+          ? prisma.diaryEntry.findFirst({
+              where: {
+                userId,
+                releaseId: release.id,
+              },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
       ]);
 
       const isLiked = Boolean(releaseLike);
       const isWantToHear = Boolean(wantToHear);
+      const isLogged = Boolean(diaryEntry);
+      const isListened = Boolean(releaseListen || diaryEntry || userRating);
 
       const serialized = serializeReleaseDetail({
         ...release,
@@ -330,6 +357,8 @@ class ReleaseController {
           userRating,
           isLiked,
           isWantToHear,
+          isListened,
+          isLogged,
         },
       });
     } catch (error) {
@@ -998,11 +1027,13 @@ class ReleaseController {
 
       res.json({
         success: true,
-        data: reviews.map((review) => (
+        data: reviews.map((review: any) => (
           serializeReview(
             {
               ...review,
-              rating: ratingByUserId.get(review.userId) ?? null,
+              rating: typeof review.ratingValue === 'number'
+                ? { value: review.ratingValue }
+                : (ratingByUserId.get(review.userId) ?? null),
             },
             likedReviewIds.has(review.id),
           )
@@ -1038,22 +1069,47 @@ class ReleaseController {
         return next(createError('Release not found', 404));
       }
 
-      const rating = await prisma.rating.upsert({
-        where: {
-          userId_releaseId: {
-            userId,
-            releaseId: release.id,
+      const rating = await prisma.$transaction(async (tx) => {
+        const upsertedRating = await tx.rating.upsert({
+          where: {
+            userId_releaseId: {
+              userId,
+              releaseId: release!.id,
+            },
           },
-        },
-        update: { value: parsedValue },
-        create: {
-          userId,
-          releaseId: release.id,
-          value: parsedValue,
-        },
+          update: { value: parsedValue },
+          create: {
+            userId,
+            releaseId: release!.id,
+            value: parsedValue,
+          },
+        });
+
+        await tx.releaseListen.upsert({
+          where: {
+            userId_releaseId: {
+              userId,
+              releaseId: release!.id,
+            },
+          },
+          update: {},
+          create: {
+            userId,
+            releaseId: release!.id,
+          },
+        });
+
+        await tx.wantToHear.deleteMany({
+          where: {
+            userId,
+            releaseId: release!.id,
+          },
+        });
+
+        return upsertedRating;
       });
 
-      res.json({ success: true, data: rating });
+      res.json({ success: true, data: rating, isListened: true });
     } catch (error) {
       next(error);
     }
@@ -1224,16 +1280,27 @@ class ReleaseController {
         return next(createError('Release not found', 404));
       }
 
-      const existingDiaryEntry = await prisma.diaryEntry.findFirst({
-        where: {
-          userId,
-          releaseId: release.id,
-        },
-        select: { id: true },
-      });
+      const [existingDiaryEntry, existingListen] = await Promise.all([
+        prisma.diaryEntry.findFirst({
+          where: {
+            userId,
+            releaseId: release.id,
+          },
+          select: { id: true },
+        }),
+        prisma.releaseListen.findUnique({
+          where: {
+            userId_releaseId: {
+              userId,
+              releaseId: release.id,
+            },
+          },
+          select: { id: true },
+        }),
+      ]);
 
-      if (existingDiaryEntry) {
-        return next(createError('You already logged this release, so it cannot stay in want to hear.', 409));
+      if (existingDiaryEntry || existingListen) {
+        return next(createError('You already listened to this release, so it cannot stay in want to hear.', 409));
       }
 
       const item = await prisma.wantToHear.upsert({
@@ -1283,6 +1350,89 @@ class ReleaseController {
       }
 
       res.json({ success: true, data: { releaseId: release.id } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async markListened(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const userId = (req as AuthRequest).user!.id;
+
+      let release = await prisma.release.findUnique({ where: { id } });
+      if (!release) {
+        release = await prisma.release.findFirst({ where: { spotifyId: id } });
+      }
+      if (!release) {
+        return next(createError('Release not found', 404));
+      }
+
+      const listen = await prisma.$transaction(async (tx) => {
+        const upserted = await tx.releaseListen.upsert({
+          where: {
+            userId_releaseId: {
+              userId,
+              releaseId: release!.id,
+            },
+          },
+          update: {},
+          create: {
+            userId,
+            releaseId: release!.id,
+          },
+        });
+
+        await tx.wantToHear.deleteMany({
+          where: {
+            userId,
+            releaseId: release!.id,
+          },
+        });
+
+        return upserted;
+      });
+
+      res.json({
+        success: true,
+        data: {
+          id: listen.id,
+          releaseId: release.id,
+          isListened: true,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async unmarkListened(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const userId = (req as AuthRequest).user!.id;
+
+      let release = await prisma.release.findUnique({ where: { id } });
+      if (!release) {
+        release = await prisma.release.findFirst({ where: { spotifyId: id } });
+      }
+      if (!release) {
+        return next(createError('Release not found', 404));
+      }
+
+      await prisma.releaseListen.deleteMany({
+        where: {
+          userId,
+          releaseId: release.id,
+        },
+      });
+
+      res.json({
+        success: true,
+        data: {
+          releaseId: release.id,
+          isListened: false,
+        },
+      });
     } catch (error) {
       next(error);
     }

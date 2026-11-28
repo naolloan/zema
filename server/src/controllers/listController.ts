@@ -5,6 +5,7 @@ import { listPreviewInclude, releaseSummaryInclude, serializeListComment, serial
 import { AuthRequest } from '../middleware/auth';
 import { TtlCache } from '../utils/ttlCache';
 import { clearListRankingCache, getRankedLists, ListDiscoverySort } from '../services/listRankingService';
+import { normalizeTags } from '../utils/domain';
 
 const WEEKLY_LIST_HALF_LIFE_MS = 72 * 60 * 60 * 1000;
 const WEEKLY_LIST_EVENT_LIMIT = 5_000;
@@ -23,6 +24,7 @@ class ListController {
   constructor() {
     this.createList = this.createList.bind(this);
     this.updateList = this.updateList.bind(this);
+    this.cloneList = this.cloneList.bind(this);
     this.deleteList = this.deleteList.bind(this);
     this.getListById = this.getListById.bind(this);
     this.getDiscoverLists = this.getDiscoverLists.bind(this);
@@ -60,7 +62,7 @@ class ListController {
 
   async createList(req: Request, res: Response, next: NextFunction) {
     try {
-      const { title, description, category = 'MIXED', isPublic = false } = req.body;
+      const { title, description, category = 'MIXED', isPublic = false, isRanked = false, tags } = req.body;
       const userId = (req as AuthRequest).user!.id;
 
       if (!title || title.trim().length === 0) {
@@ -73,6 +75,8 @@ class ListController {
           description: description?.trim() || null,
           category,
           isPublic,
+          isRanked: Boolean(isRanked),
+          tags: normalizeTags(tags),
           userId,
         },
         include: listPreviewInclude,
@@ -90,7 +94,7 @@ class ListController {
   async updateList(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const { title, description, category, isPublic } = req.body;
+      const { title, description, category, isPublic, isRanked, tags } = req.body;
       const userId = (req as AuthRequest).user!.id;
 
       const list = await prisma.list.findUnique({ where: { id } });
@@ -109,6 +113,8 @@ class ListController {
           description: description !== undefined ? description?.trim() || null : list.description,
           category: category !== undefined ? category : list.category,
           isPublic: isPublic !== undefined ? isPublic : list.isPublic,
+          ...(isRanked !== undefined ? { isRanked: Boolean(isRanked) } : {}),
+          ...(tags !== undefined ? { tags: normalizeTags(tags) } : {}),
         },
         include: listPreviewInclude,
       });
@@ -116,6 +122,73 @@ class ListController {
       res.json({
         success: true,
         data: serializeListSummary(updatedList, false),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async cloneList(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { title, isPublic = false } = req.body || {};
+      const userId = (req as AuthRequest).user!.id;
+
+      const sourceList = await prisma.list.findUnique({
+        where: { id },
+        include: {
+          items: {
+            orderBy: { position: 'asc' },
+          },
+        },
+      });
+
+      if (!sourceList) {
+        return next(createError('List not found', 404));
+      }
+
+      if (!sourceList.isPublic && sourceList.userId !== userId) {
+        return next(createError('This list is private', 403));
+      }
+
+      const clonedTitle = typeof title === 'string' && title.trim()
+        ? title.trim()
+        : `${sourceList.title} (Copy)`;
+
+      const clonedList = await prisma.$transaction(async (tx) => {
+        const created = await tx.list.create({
+          data: {
+            title: clonedTitle,
+            description: sourceList.description,
+            category: sourceList.category,
+            isPublic: Boolean(isPublic),
+            isRanked: sourceList.isRanked,
+            tags: sourceList.tags ?? [],
+            clonedFromId: sourceList.id,
+            userId,
+          },
+        });
+
+        if (sourceList.items.length > 0) {
+          await tx.listItem.createMany({
+            data: sourceList.items.map((item, index) => ({
+              listId: created.id,
+              releaseId: item.releaseId,
+              position: index + 1,
+              notes: item.notes,
+            })),
+          });
+        }
+
+        return tx.list.findUnique({
+          where: { id: created.id },
+          include: listPreviewInclude,
+        });
+      });
+
+      res.status(201).json({
+        success: true,
+        data: serializeListSummary(clonedList, false),
       });
     } catch (error) {
       next(error);
@@ -221,6 +294,9 @@ class ListController {
           itemsCount: list.items.length,
           likesCount: list._count.likes,
           isLiked,
+          isRanked: Boolean(list.isRanked),
+          tags: list.tags ?? [],
+          clonedFromId: list.clonedFromId ?? null,
         },
       });
     } catch (error) {

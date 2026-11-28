@@ -53,3 +53,18 @@ export const RATING_VALUES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5] as const
 export function formatRatingValue(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1)
 }
+
+export function parseTagInput(raw: string): string[] {
+  const seen = new Set<string>()
+  const tags: string[] = []
+
+  for (const part of raw.split(',')) {
+    const cleaned = part.trim().replace(/^#+/, '').replace(/\s+/g, ' ').toLowerCase().slice(0, 40)
+    if (!cleaned || seen.has(cleaned)) continue
+    seen.add(cleaned)
+    tags.push(cleaned)
+    if (tags.length >= 20) break
+  }
+
+  return tags
+}

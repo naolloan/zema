@@ -13,6 +13,9 @@ router.put('/:id', authenticateToken, listController.updateList);
 // Delete list
 router.delete('/:id', authenticateToken, listController.deleteList);
 
+// Clone list
+router.post('/:id/clone', authenticateToken, listController.cloneList);
+
 // Get user's lists
 router.get('/user/:userId', optionalAuth, listController.getUserLists);
 

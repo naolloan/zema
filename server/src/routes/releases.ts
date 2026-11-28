@@ -61,4 +61,8 @@ router.delete('/:id/like', authenticateToken, releaseController.removeFromFavori
 router.post('/:id/want-to-hear', authenticateToken, releaseController.addToWantToHear);
 router.delete('/:id/want-to-hear', authenticateToken, releaseController.removeFromWantToHear);
 
+// Listened state (independent of dated diary entries)
+router.post('/:id/listen', authenticateToken, releaseController.markListened);
+router.delete('/:id/listen', authenticateToken, releaseController.unmarkListened);
+
 export { router as releaseRoutes };

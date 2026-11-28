@@ -232,7 +232,7 @@ function ActivityFeedRow({ item }: { item: ActivityItem }) {
 
 function getActivityIcon(item: ActivityItem) {
   if (item.type === 'RATING') return <Star className="h-3.5 w-3.5 fill-current text-[#f0b429]" />
-  if (item.type === 'LOG') return <CalendarDays className="h-3.5 w-3.5 text-[#00c030]" />
+  if (item.type === 'LOG' || item.type === 'LISTEN') return <CalendarDays className="h-3.5 w-3.5 text-[#00c030]" />
   if (item.type.includes('LIKE')) return <Heart className="h-3.5 w-3.5 fill-current text-[#ff8000]" />
   if (item.type === 'LIST_CREATE') return <ListMusic className="h-3.5 w-3.5 text-[#40bcf4]" />
   if (item.type === 'FOLLOW') return <UserPlus className="h-3.5 w-3.5 text-[#40bcf4]" />
@@ -242,6 +242,7 @@ function getActivityIcon(item: ActivityItem) {
 function getActivityText(item: ActivityItem) {
   if (item.type === 'REVIEW') return `reviewed ${item.release?.title || 'a release'}`
   if (item.type === 'LOG') return `logged ${item.release?.title || 'a release'}`
+  if (item.type === 'LISTEN') return `listened to ${item.release?.title || 'a release'}`
   if (item.type === 'RATING') return `rated ${item.release?.title || 'a release'} ${item.ratingValue ? formatRatingValue(item.ratingValue) : ''}`
   if (item.type === 'LIST_CREATE') return `made a list${item.list ? `, ${item.list.title}` : ''}`
   if (item.type === 'FOLLOW') return `followed ${item.subjectUser?.displayName || item.subjectUser?.username || 'someone'}`
