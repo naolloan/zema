@@ -4,7 +4,7 @@ import { prisma } from '../prisma';
 import { listPreviewInclude, releaseSummaryInclude, serializeListComment, serializeListSummary, serializeReleaseSummary } from '../utils/serializers';
 import { AuthRequest } from '../middleware/auth';
 import { TtlCache } from '../utils/ttlCache';
-import { clearListRankingCache, getRankedLists, ListDiscoverySort } from '../services/listRankingService';
+import { clearListRankingCache, getRankedLists, invalidateListRankingCache, ListDiscoverySort } from '../services/listRankingService';
 import { normalizeTags } from '../utils/domain';
 import { allocateUniqueSlug, resolveList, resolveUserIdOrFallback, slugifyText } from '../utils/slugs';
 
@@ -18,6 +18,13 @@ const discoverListCache = new TtlCache<{ lists: any[]; total: number }>(32);
 export function clearListControllerCaches() {
   discoverListCache.clear();
   clearListRankingCache();
+}
+
+export function invalidateListControllerCaches(options: { includePublic?: boolean; userId?: string } = {}) {
+  if (options.includePublic !== false) {
+    discoverListCache.clear();
+  }
+  invalidateListRankingCache(options);
 }
 
 

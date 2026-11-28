@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import { CoverArt } from '@/components/music/cover-art'
 import { getReleases } from '@/lib/music-api'
+import { releaseHref } from '@/lib/routes'
 import type { Release, ReleaseCatalogSort } from '@/types'
 
 // ── Clean SVG Icons matching Letterboxd ───────────────────────────────────────
@@ -641,7 +642,7 @@ export function ReleaseCatalogView({ initialYear, initialDecade, initialGenre }:
                     <div className="absolute -bottom-1 left-1/2 h-0 w-0 -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-[#445566]" />
                   </div>
 
-                  <Link href={`/releases/${release.id}`}>
+                  <Link href={releaseHref(release)}>
                     <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[3px] bg-[#1c232b] shadow-md border-2 border-transparent transition-all duration-150 group-hover:border-[#00e054] group-hover:shadow-lg">
                       <CoverArt
                         title={release.title}

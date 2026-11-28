@@ -7,6 +7,7 @@ import type { Release } from '@/types'
 import { ArtistCreditLine } from './artist-credit-line'
 import { PosterCard } from './poster-card'
 import { LogModal } from './log-modal'
+import { releaseHref } from '@/lib/routes'
 
 interface ReleaseCardProps {
   release: Release
@@ -77,7 +78,7 @@ export function ReleaseCard({ release, eyebrow }: ReleaseCardProps) {
         />
         <div className="space-y-2">
           <div>
-            <Link href={`/releases/${localRelease.id}`} className="block">
+            <Link href={releaseHref(localRelease)} className="block">
               <h3 className="truncate text-base font-bold text-white transition group-hover:text-[#40bcf4]">{localRelease.title}</h3>
             </Link>
             <ArtistCreditLine credits={localRelease.artistCredits} className="truncate text-xs text-[#89a]" />
@@ -92,9 +93,9 @@ export function ReleaseCard({ release, eyebrow }: ReleaseCardProps) {
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-3 border-t border-white/8 pt-2.5 text-xs font-semibold">
-            <StatPill label="Logs" value={formatCompactCount(localRelease.counts?.logs || 0)} icon={<Radio className="h-3.5 w-3.5 text-[#00c030]" />} href={`/releases/${localRelease.id}?panel=logs&view=details`} />
-            <StatPill label="Lists" value={formatCompactCount(localRelease.counts?.lists || 0)} icon={<LibraryBig className="h-3.5 w-3.5 text-[#40bcf4]" />} href={`/releases/${localRelease.id}?panel=lists&view=details`} />
-            <StatPill label="Likes" value={formatCompactCount(localRelease.counts?.likes || 0)} icon={<Heart className="h-3.5 w-3.5 fill-current text-[#ff8000]" />} href={`/releases/${localRelease.id}?panel=likes&view=details`} />
+            <StatPill label="Logs" value={formatCompactCount(localRelease.counts?.logs || 0)} icon={<Radio className="h-3.5 w-3.5 text-[#00c030]" />} href={`${releaseHref(localRelease)}?panel=logs&view=details`} />
+            <StatPill label="Lists" value={formatCompactCount(localRelease.counts?.lists || 0)} icon={<LibraryBig className="h-3.5 w-3.5 text-[#40bcf4]" />} href={`${releaseHref(localRelease)}?panel=lists&view=details`} />
+            <StatPill label="Likes" value={formatCompactCount(localRelease.counts?.likes || 0)} icon={<Heart className="h-3.5 w-3.5 fill-current text-[#ff8000]" />} href={`${releaseHref(localRelease)}?panel=likes&view=details`} />
           </div>
         </div>
       </div>

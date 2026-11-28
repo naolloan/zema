@@ -36,6 +36,17 @@ export function clearListRankingCache() {
   listRankingCache.clear();
 }
 
+export function invalidateListRankingCache(options: { includePublic?: boolean; userId?: string } = {}) {
+  if (options.includePublic !== false) {
+    listRankingCache.clear();
+    return;
+  }
+  if (options.userId) {
+    const marker = `"currentUserId":"${options.userId}"`;
+    listRankingCache.deleteWhere((key) => key.includes(marker));
+  }
+}
+
 function normalizePage(row: RankedListQueryRow | undefined): RankedListPage {
   return {
     items: (row?.items ?? []).map((item) => ({

@@ -21,7 +21,7 @@ import { searchRoutes } from './routes/search';
 import { homeRoutes } from './routes/home';
 import { activityRoutes } from './routes/activity';
 import { notificationRoutes } from './routes/notifications';
-import { clearPublicDataCaches } from './services/publicDataCache';
+import { invalidateCachesForMutation } from './services/publicDataCache';
 
 dotenv.config();
 
@@ -132,7 +132,12 @@ app.use('/api', (req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     res.once('finish', () => {
       if (res.statusCode >= 200 && res.statusCode < 400) {
-        clearPublicDataCaches();
+        invalidateCachesForMutation({
+          method: req.method,
+          path: req.path,
+          releaseId: typeof res.locals?.cacheReleaseId === 'string' ? res.locals.cacheReleaseId : undefined,
+          userId: (req as any).user?.id,
+        });
       }
     });
   }

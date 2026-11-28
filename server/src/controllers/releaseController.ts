@@ -1067,6 +1067,9 @@ class ReleaseController {
         return upsertedRating;
       });
 
+      if (res.locals) {
+        res.locals.cacheReleaseId = release.id;
+      }
       res.json({ success: true, data: rating, isListened: true });
     } catch (error) {
       next(error);
@@ -1330,6 +1333,9 @@ class ReleaseController {
         return upserted;
       });
 
+      if (res.locals) {
+        res.locals.cacheReleaseId = release.id;
+      }
       res.json({
         success: true,
         data: {
@@ -1360,6 +1366,9 @@ class ReleaseController {
         },
       });
 
+      if (res.locals) {
+        res.locals.cacheReleaseId = release.id;
+      }
       res.json({
         success: true,
         data: {

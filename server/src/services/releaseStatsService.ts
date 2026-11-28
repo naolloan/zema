@@ -36,6 +36,10 @@ export function clearReleaseStatsCache() {
   releaseStatsCache.clear();
 }
 
+export function invalidateReleaseStatsCache(releaseId: string) {
+  return releaseStatsCache.delete(releaseId);
+}
+
 export function getReleaseStats(releaseId: string) {
   return releaseStatsCache.getOrSet(releaseId, RELEASE_STATS_CACHE_TTL_MS, async () => {
     const windowStart = new Date(Date.now() - RELEASE_STATS_WINDOW_MS);

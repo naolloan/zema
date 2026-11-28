@@ -15,13 +15,14 @@ import { clearWeightedRatingRankingCache } from '../services/chartRankingService
 import { clearHomeCache, homeController } from '../controllers/homeController';
 import { activityController } from '../controllers/activityController';
 import { TtlCache } from '../utils/ttlCache';
-import { clearReleaseStatsCache } from '../services/releaseStatsService';
+import { clearReleaseStatsCache, getReleaseStats } from '../services/releaseStatsService';
 import {
   clearReleaseCatalogCache,
   getReleaseCatalog,
   parseReleaseCatalogQuery,
 } from '../services/releaseCatalogService';
 import { getRankedLists } from '../services/listRankingService';
+import { invalidateCachesForMutation } from '../services/publicDataCache';
 import { buildReleaseSlugBase, isReservedUsername, slugifyText } from '../utils/slugs';
 
 type MockResponse = {
@@ -1998,4 +1999,49 @@ test('getUserListenedReleases returns listened releases with userRating and isLi
   assert.equal(res.body.data[0].release.userRating.value, 5.0);
   assert.equal(res.body.data[0].release.isLiked, true);
   assert.equal(res.body.data[0].release.isListened, true);
+});
+
+test('TtlCache supports targeted delete/deleteWhere and invalidateCachesForMutation avoids global flushes', async () => {
+  const cache = new TtlCache<number>(10);
+  await cache.getOrSet('user-1:p1', 60_000, async () => 1);
+  await cache.getOrSet('user-1:p2', 60_000, async () => 2);
+  await cache.getOrSet('user-2:p1', 60_000, async () => 3);
+
+  assert.equal(cache.delete('user-1:p1'), true);
+  assert.equal(cache.has('user-1:p1'), false);
+  assert.equal(cache.has('user-1:p2'), true);
+
+  const removed = cache.deleteWhere((key) => key.startsWith('user-1:'));
+  assert.equal(removed, 1);
+  assert.equal(cache.has('user-1:p2'), false);
+  assert.equal(cache.has('user-2:p1'), true);
+
+  const prismaMock = prisma as any;
+  clearReleaseStatsCache();
+  let statsQueries = 0;
+  prismaMock.$queryRaw = async (query: any) => {
+    statsQueries += 1;
+    const sql = query.strings?.join('') || '';
+    if (sql.includes('generate_series')) {
+      return createReleaseStatsRows();
+    }
+    return [];
+  };
+
+  await getReleaseStats('rel-a');
+  await getReleaseStats('rel-b');
+  assert.equal(statsQueries, 2);
+
+  // Notification & want-to-hear writes must keep both release stats warm.
+  invalidateCachesForMutation({ method: 'POST', path: '/notifications/read', userId: 'u1' });
+  invalidateCachesForMutation({ method: 'POST', path: '/releases/rel-a/want-to-hear', releaseId: 'rel-a', userId: 'u1' });
+  await getReleaseStats('rel-a');
+  await getReleaseStats('rel-b');
+  assert.equal(statsQueries, 2);
+
+  // Listening to rel-a must only evict rel-a while keeping rel-b warm.
+  invalidateCachesForMutation({ method: 'POST', path: '/releases/rel-a/listen', releaseId: 'rel-a', userId: 'u1' });
+  await getReleaseStats('rel-a');
+  await getReleaseStats('rel-b');
+  assert.equal(statsQueries, 3);
 });

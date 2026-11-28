@@ -50,6 +50,34 @@ export class TtlCache<T> {
     return promise;
   }
 
+  delete(key: string): boolean {
+    return this.entries.delete(key);
+  }
+
+  deleteWhere(predicate: (key: string) => boolean): number {
+    let removed = 0;
+    for (const key of this.entries.keys()) {
+      if (predicate(key)) {
+        this.entries.delete(key);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  has(key: string): boolean {
+    const existing = this.entries.get(key);
+    if (!existing) return false;
+    if ('expiresAt' in existing) {
+      return existing.expiresAt > Date.now();
+    }
+    return true;
+  }
+
+  size(): number {
+    return this.entries.size;
+  }
+
   clear() {
     this.entries.clear();
   }

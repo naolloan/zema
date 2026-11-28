@@ -104,6 +104,16 @@ export function clearDiaryControllerCaches() {
   userDiaryCache.clear();
 }
 
+export function invalidateDiaryControllerCaches(options: { userId?: string } = {}) {
+  recentDiaryCache.clear();
+  if (options.userId) {
+    const marker = `"userId":"${options.userId}"`;
+    userDiaryCache.deleteWhere((key) => key.includes(marker));
+  } else {
+    userDiaryCache.clear();
+  }
+}
+
 class DiaryController {
   createDiaryEntry = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -237,6 +247,9 @@ class DiaryController {
       });
 
       const [entryWithRating] = await this.attachRatings(createdEntry ? [createdEntry] : []);
+      if (res.locals) {
+        res.locals.cacheReleaseId = releaseId;
+      }
       res.status(201).json({
         success: true,
         data: this.serializeDiaryEntry(entryWithRating ?? createdEntry),

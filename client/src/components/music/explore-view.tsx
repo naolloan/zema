@@ -12,6 +12,7 @@ import { FollowButton } from '@/components/profile/follow-button'
 import { UserAvatar } from '@/components/profile/user-avatar'
 import { getRankedLists, searchUsers } from '@/lib/auth-api'
 import { getRecentDiaryEntries, getRecentReviews, getReleases } from '@/lib/music-api'
+import { releaseHref, userHref } from '@/lib/routes'
 import { formatDate, formatRatingValue } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type {
@@ -451,7 +452,7 @@ function ReleasePosterGrid({ releases, loading }: { releases: Release[]; loading
 function ExploreReleaseCard({ release }: { release: Release }) {
   return (
     <div>
-      <Link href={`/releases/${release.id}`} className="group block">
+      <Link href={releaseHref(release)} className="group block">
         <div className="overflow-hidden rounded-[3px] border-2 border-transparent transition group-hover:border-[#00c030]">
           <CoverArt title={release.title} artworkUrl={release.artworkUrl} className="rounded-none" />
         </div>
@@ -474,7 +475,7 @@ function ExploreReleaseCard({ release }: { release: Release }) {
 function MemberRow({ member, currentUserId }: { member: User; currentUserId?: string }) {
   return (
     <div className="flex items-center justify-between gap-4 border-b border-white/8 py-4">
-      <Link href={`/users/${member.id}`} className="flex min-w-0 items-center gap-3">
+      <Link href={userHref(member)} className="flex min-w-0 items-center gap-3">
         <UserAvatar user={member} className="h-12 w-12" textClassName="text-sm" />
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-white">{member.displayName || member.username}</p>
@@ -492,15 +493,15 @@ function MemberRow({ member, currentUserId }: { member: User; currentUserId?: st
 function DiaryEntryRow({ entry }: { entry: DiaryEntry }) {
   return (
     <article className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-3 border-b border-white/8 py-4 sm:grid-cols-[4rem_minmax(0,1fr)_auto]">
-      <Link href={`/releases/${entry.release.id}`}>
+      <Link href={releaseHref(entry.release)}>
         <CoverArt title={entry.release.title} artworkUrl={entry.release.artworkUrl} className="rounded-none" />
       </Link>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.16em] text-[#678]">
           <span>{formatDate(entry.listenedAt)}</span>
-          {entry.user ? <Link href={`/users/${entry.user.id}`} className="text-[#40bcf4] hover:text-white">{entry.user.displayName || entry.user.username}</Link> : null}
+          {entry.user ? <Link href={userHref(entry.user)} className="text-[#40bcf4] hover:text-white">{entry.user.displayName || entry.user.username}</Link> : null}
         </div>
-        <Link href={`/releases/${entry.release.id}`} className="mt-1 block truncate text-lg font-semibold text-white transition hover:text-[#40bcf4]">
+        <Link href={releaseHref(entry.release)} className="mt-1 block truncate text-lg font-semibold text-white transition hover:text-[#40bcf4]">
           {entry.release.title}
         </Link>
         <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#9ab]">{entry.notes || entry.review?.content || 'Logged in the community diary.'}</p>

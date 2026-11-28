@@ -111,6 +111,9 @@ class ReviewController {
             include: reviewInclude,
           });
 
+      if (res.locals) {
+        res.locals.cacheReleaseId = release.id;
+      }
       res.status(201).json({
         success: true,
         data: serializeReview(review, false),

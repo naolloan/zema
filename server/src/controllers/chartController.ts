@@ -57,6 +57,15 @@ export function clearChartControllerCaches() {
   trendingResponseCache.clear();
 }
 
+export function invalidateChartControllerCaches(options: { charts?: boolean; trending?: boolean } = {}) {
+  if (options.charts !== false) {
+    chartResponseCache.clear();
+  }
+  if (options.trending !== false) {
+    trendingResponseCache.clear();
+  }
+}
+
 function parsePagination(limit: unknown, offset: unknown) {
   const parsedLimit = Number.parseInt(String(limit ?? '50'), 10);
   const parsedOffset = Number.parseInt(String(offset ?? '0'), 10);
