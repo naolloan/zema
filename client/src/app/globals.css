@@ -4,26 +4,26 @@
 
 @layer base {
   :root {
-    --background: 220 20% 8%;
-    --foreground: 36 33% 96%;
-    --card: 220 24% 10%;
-    --card-foreground: 36 33% 96%;
-    --popover: 220 24% 10%;
-    --popover-foreground: 36 33% 96%;
-    --primary: 16 100% 65%;
+    --background: 210 17% 9.8%; /* #14181c */
+    --foreground: 200 100% 93%; /* #def */
+    --card: 211 29% 17%; /* #1f2b38 */
+    --card-foreground: 200 100% 93%;
+    --popover: 211 29% 17%;
+    --popover-foreground: 200 100% 93%;
+    --primary: 135 100% 38%; /* #00c030 */
     --primary-foreground: 210 40% 8%;
-    --secondary: 219 18% 18%;
-    --secondary-foreground: 36 33% 96%;
-    --muted: 219 18% 18%;
-    --muted-foreground: 214 16% 68%;
-    --accent: 47 88% 66%;
+    --secondary: 213 18% 21%; /* #2c3440 */
+    --secondary-foreground: 210 20% 96%;
+    --muted: 214 16% 18%;
+    --muted-foreground: 210 14% 47%; /* #678 */
+    --accent: 30 100% 50%; /* #ff8000 */
     --accent-foreground: 210 40% 8%;
     --destructive: 0 72% 54%;
-    --destructive-foreground: 36 33% 96%;
-    --border: 220 16% 19%;
-    --input: 220 16% 19%;
-    --ring: 47 88% 66%;
-    --radius: 1rem;
+    --destructive-foreground: 210 20% 96%;
+    --border: 214 14% 18%;
+    --input: 214 14% 18%;
+    --ring: 135 100% 38%;
+    --radius: 0.25rem;
   }
 
   * {
@@ -36,11 +36,12 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Avenir Next', Manrope, 'Segoe UI', sans-serif;
-    background:
-      radial-gradient(circle at top left, rgba(255, 123, 84, 0.16), transparent 30%),
-      radial-gradient(circle at top right, rgba(42, 157, 143, 0.16), transparent 24%),
-      linear-gradient(180deg, #161922 0%, #0e1117 42%, #090b10 100%);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.5;
+    background: #14181c;
+    color: #9ab;
   }
 
   h1,
@@ -49,7 +50,10 @@
   h4,
   h5,
   h6 {
-    font-family: 'Trebuchet MS', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-weight: 700;
+    color: #def;
+    line-height: 1.25;
   }
 
   a {
@@ -57,7 +61,139 @@
   }
 
   ::selection {
-    background: rgba(244, 211, 94, 0.28);
-    color: #fff8df;
+    background: rgba(0, 192, 48, 0.3);
+    color: #ffffff;
   }
+}
+
+/* Exact Letterboxd Widescreen Backdrop Masking System */
+.lb-backdrop-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  width: 100%;
+  max-width: 1200px;
+  height: 675px;
+  margin: 0 auto;
+  background-repeat: no-repeat;
+  background-image:
+    linear-gradient(to right,#14181c,#14181cfb .97%,#14181cf1 2.07833333%,#14181ce1 3.29666667%,#14181ccd 4.60166667%,#14181cb5 5.96666667%,#14181c9b,#14181c80,#14181c65 10.16%,#14181c4b 11.505%,#14181c34 12.78%,#14181c1f 13.95833333%,#14181c0f 15.01666667%,#14181c04 15.92833333%,#14181c00 16.66666667% 83.33333333%,#14181c04 84.07166667%,#14181c0f 84.98333333%,#14181c1f 86.04166667%,#14181c34 87.22%,#14181c4b 88.495%,#14181c65 89.84%,#14181c80,#14181c9b,#14181cb5 94.03333333%,#14181ccd 95.39833333%,#14181ce1 96.70333333%,#14181cf1 97.92166667%,#14181cfb 99.03%,#14181c),
+    linear-gradient(to top,#14181c 0% 21.48148148%,#14181cfb 23.63703704%,#14181cf1 26.1%,#14181ce1 28.80740741%,#14181ccd 31.70740741%,#14181cb5 34.74074074%,#14181c9b,#14181c80 40.97407407%,#14181c65 44.05925926%,#14181c4b 47.04814815%,#14181c34 49.88148148%,#14181c1f 52.5%,#14181c0f 54.85185185%,#14181c04 56.87777778%,#14181c00 58.51851852%),
+    linear-gradient(to bottom, #14181c 0%, rgba(20,24,28,0.7) 40%, transparent 100%);
+}
+
+/*
+ * Letterboxd Surface & Visual Language
+ */
+.z-page-intro {
+  background: #1f2b38 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.z-panel {
+  background: #1f2b38 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0.25rem !important;
+}
+
+.z-card {
+  background: #1f2b38 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0.25rem !important;
+  transition: all 0.15s ease-in-out;
+}
+
+.z-card:hover {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.z-kicker {
+  color: #678 !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.0609375em !important; /* ~0.975px at 16px base */
+  text-transform: uppercase;
+}
+
+.z-home-hero-headline {
+  font-family: Georgia, Cambria, 'Times New Roman', Times, serif;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.z-section-heading {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 0.75rem;
+}
+
+.z-input {
+  border-radius: 0.3rem !important;
+}
+
+/*
+ * Letterboxd Action Color Classes
+ */
+.text-lb-green {
+  color: #00c030 !important;
+}
+
+.bg-lb-green {
+  background-color: #00c030 !important;
+}
+
+.border-lb-green {
+  border-color: #00c030 !important;
+}
+
+.text-lb-orange {
+  color: #ff8000 !important;
+}
+
+.bg-lb-orange {
+  background-color: #ff8000 !important;
+}
+
+.text-lb-cyan {
+  color: #40bcf4 !important;
+}
+
+.bg-lb-cyan {
+  background-color: #40bcf4 !important;
+}
+
+/*
+ * Poster Hover Overlay Mechanics
+ */
+.z-poster-container {
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px;
+  border: 2px solid transparent;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
+}
+
+.z-poster-container:hover {
+  border-color: #00c030;
+  box-shadow: none;
+}
+
+.z-poster-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, rgba(20, 24, 28, 0.92) 80%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.75rem;
+  opacity: 0;
+  transition: opacity 0.18s ease-in-out;
+  backdrop-filter: blur(2px);
+}
+
+.z-poster-container:hover .z-poster-overlay {
+  opacity: 1;
 }

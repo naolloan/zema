@@ -51,7 +51,7 @@ export default function PublicUserListsPage() {
   if (!profile) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-[2rem] border border-white/10 bg-white/[0.04] p-8 text-white">
+        <div className="z-panel p-8 text-white">
           <h1 className="text-3xl font-semibold">User not found</h1>
         </div>
       </main>
@@ -63,10 +63,10 @@ export default function PublicUserListsPage() {
       <Link href={`/users/${profile.id}`} className="inline-flex items-center gap-2 text-sm text-white/60 transition hover:text-white">
         <ArrowLeft className="h-4 w-4" />Back to profile
       </Link>
-      <section className="rounded-[2rem] border border-white/10 bg-white/[0.04] p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#8ecae6]">Public Lists</p>
+      <section className="z-page-intro p-6 sm:p-8">
+        <p className="z-kicker text-[#8ecae6]">Lists by</p>
         <h1 className="mt-4 text-4xl font-semibold text-white">{profile.displayName || profile.username}</h1>
-        <p className="mt-3 max-w-3xl text-white/64">Browse every public collection this listener has shared with the community.</p>
+        <p className="mt-3 max-w-3xl text-white/64">Public collections from this listener.</p>
       </section>
       <section className="grid gap-4 md:grid-cols-2">
         {lists.length ? (
@@ -78,7 +78,7 @@ export default function PublicUserListsPage() {
             />
           ))
         ) : (
-          <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6 text-white/60">No public lists yet.</div>
+          <div className="z-panel p-6 text-white/60">No public lists yet.</div>
         )}
       </section>
     </main>

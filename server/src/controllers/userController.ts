@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { Prisma } from '@prisma/client';
 import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
@@ -52,10 +53,105 @@ function scoreQueryMatch(query: string, candidate: string | null | undefined) {
   return 0;
 }
 
+type NotificationFilter = 'all' | 'unread';
+
+type NotificationEventRow = {
+  id: string;
+  type: 'follow' | 'review_like' | 'review_comment' | 'list_like' | 'list_comment';
+  createdAt: Date | string;
+  actorId: string;
+  releaseId: string | null;
+  reviewId: string | null;
+  listId: string | null;
+  unread: boolean;
+};
+
+type NotificationFeedQueryRow = {
+  events: NotificationEventRow[];
+  total: number;
+};
+
+function notificationEventsSql(userId: string) {
+  return Prisma.sql`
+    SELECT
+      'follow-' || follow."id" AS "id",
+      'follow'::text AS "type",
+      follow."createdAt",
+      follow."followerId" AS "actorId",
+      NULL::text AS "releaseId",
+      NULL::text AS "reviewId",
+      NULL::text AS "listId"
+    FROM user_follows AS follow
+    WHERE follow."followingId" = ${userId}
+      AND follow."followerId" <> ${userId}
+
+    UNION ALL
+
+    SELECT
+      'review-like-' || review_like."id",
+      'review_like'::text,
+      review_like."createdAt",
+      review_like."userId",
+      review."releaseId",
+      review."id",
+      NULL::text
+    FROM review_likes AS review_like
+    INNER JOIN reviews AS review ON review."id" = review_like."reviewId"
+    WHERE review."userId" = ${userId}
+      AND review_like."userId" <> ${userId}
+
+    UNION ALL
+
+    SELECT
+      'review-comment-' || review_comment."id",
+      'review_comment'::text,
+      review_comment."createdAt",
+      review_comment."userId",
+      review."releaseId",
+      review."id",
+      NULL::text
+    FROM review_comments AS review_comment
+    INNER JOIN reviews AS review ON review."id" = review_comment."reviewId"
+    WHERE review."userId" = ${userId}
+      AND review_comment."userId" <> ${userId}
+
+    UNION ALL
+
+    SELECT
+      'list-like-' || list_like."id",
+      'list_like'::text,
+      list_like."createdAt",
+      list_like."userId",
+      NULL::text,
+      NULL::text,
+      list."id"
+    FROM list_likes AS list_like
+    INNER JOIN lists AS list ON list."id" = list_like."listId"
+    WHERE list."userId" = ${userId}
+      AND list_like."userId" <> ${userId}
+
+    UNION ALL
+
+    SELECT
+      'list-comment-' || list_comment."id",
+      'list_comment'::text,
+      list_comment."createdAt",
+      list_comment."userId",
+      NULL::text,
+      NULL::text,
+      list."id"
+    FROM list_comments AS list_comment
+    INNER JOIN lists AS list ON list."id" = list_comment."listId"
+    WHERE list."userId" = ${userId}
+      AND list_comment."userId" <> ${userId}
+  `;
+}
+
 class UserController {
   constructor() {
     this.checkUsernameAvailability = this.checkUsernameAvailability.bind(this);
     this.searchUsers = this.searchUsers.bind(this);
+    this.getMemberDirectory = this.getMemberDirectory.bind(this);
     this.getProfile = this.getProfile.bind(this);
     this.updateProfile = this.updateProfile.bind(this);
     this.uploadAvatar = this.uploadAvatar.bind(this);
@@ -212,6 +308,166 @@ class UserController {
           },
           ...relationshipMap.get(user.id),
         })),
+        pagination: {
+          page: Math.floor(parsedOffset / parsedLimit) + 1,
+          limit: parsedLimit,
+          total,
+          totalPages: Math.ceil(total / parsedLimit),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getMemberDirectory(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { q: query, sort = 'popular', limit = '18', offset = '0' } = req.query;
+      const currentUserId = (req as AuthRequest).user?.id;
+      const parsedLimit = Math.min(Math.max(parseInt(limit as string, 10) || 18, 1), 50);
+      const parsedOffset = Math.max(parseInt(offset as string, 10) || 0, 0);
+      const directorySort = sort === 'new' || sort === 'network' ? sort : 'popular';
+      const normalizedQuery = typeof query === 'string' ? query.trim() : '';
+
+      const andFilters: Prisma.UserWhereInput[] = [];
+
+      if (normalizedQuery) {
+        andFilters.push({
+          OR: [
+            { username: { contains: normalizedQuery, mode: 'insensitive' } },
+            { displayName: { contains: normalizedQuery, mode: 'insensitive' } },
+          ],
+        });
+      }
+
+      if (currentUserId) {
+        andFilters.push({ id: { not: currentUserId } });
+      }
+
+      if (directorySort === 'network') {
+        if (!currentUserId) {
+          res.json({
+            success: true,
+            data: [],
+            pagination: {
+              page: Math.floor(parsedOffset / parsedLimit) + 1,
+              limit: parsedLimit,
+              total: 0,
+              totalPages: 0,
+            },
+          });
+          return;
+        }
+
+        andFilters.push({
+          followers: {
+            some: {
+              followerId: currentUserId,
+            },
+          },
+        });
+      }
+
+      const whereClause: Prisma.UserWhereInput = andFilters.length ? { AND: andFilters } : {};
+      const orderBy: Prisma.UserOrderByWithRelationInput[] = directorySort === 'popular'
+        ? [
+          { followers: { _count: 'desc' } },
+          { reviews: { _count: 'desc' } },
+          { createdAt: 'desc' },
+        ]
+        : [{ createdAt: 'desc' }];
+
+      const [users, total] = await Promise.all([
+        prisma.user.findMany({
+          where: whereClause,
+          orderBy,
+          take: parsedLimit,
+          skip: parsedOffset,
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            bio: true,
+            avatarUrl: true,
+            createdAt: true,
+            _count: {
+              select: {
+                followers: true,
+                following: true,
+                reviews: true,
+                diaryEntries: true,
+              },
+            },
+            reviews: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: {
+                id: true,
+                createdAt: true,
+                release: {
+                  select: {
+                    id: true,
+                    title: true,
+                  },
+                },
+              },
+            },
+            diaryEntries: {
+              orderBy: { listenedAt: 'desc' },
+              take: 1,
+              select: {
+                id: true,
+                listenedAt: true,
+                release: {
+                  select: {
+                    id: true,
+                    title: true,
+                  },
+                },
+              },
+            },
+          },
+        }),
+        prisma.user.count({ where: whereClause }),
+      ]);
+
+      const relationshipMap = await this.getRelationshipMap(currentUserId, users.map((user) => user.id));
+
+      res.json({
+        success: true,
+        data: users.map((user) => {
+          const latestReview = user.reviews[0];
+          const latestDiary = user.diaryEntries[0];
+          const reviewDate = latestReview ? new Date(latestReview.createdAt).getTime() : 0;
+          const diaryDate = latestDiary ? new Date(latestDiary.listenedAt).getTime() : 0;
+          const recentActivity = reviewDate >= diaryDate && latestReview
+            ? {
+              type: 'review',
+              text: `Reviewed ${latestReview.release.title}`,
+              targetUrl: `/reviews/${latestReview.id}`,
+              createdAt: latestReview.createdAt,
+            }
+            : latestDiary
+              ? {
+                type: 'diary',
+                text: `Logged ${latestDiary.release.title}`,
+                targetUrl: `/releases/${latestDiary.release.id}`,
+                createdAt: latestDiary.listenedAt,
+              }
+              : null;
+
+          return {
+            ...serializeUserSummary(user),
+            counts: {
+              followers: user._count.followers,
+              following: user._count.following,
+              reviews: user._count.reviews,
+              diaryEntries: user._count.diaryEntries,
+            },
+            recentActivity,
+            ...relationshipMap.get(user.id),
+          };
+        }),
         pagination: {
           page: Math.floor(parsedOffset / parsedLimit) + 1,
           limit: parsedLimit,
@@ -954,24 +1210,28 @@ class UserController {
     try {
       const userId = (req as AuthRequest).user!.id;
       const { limit = '20', offset = '0', filter = 'all' } = req.query;
-      const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
-      const parsedOffset = Math.max(parseInt(offset as string, 10) || 0, 0);
-      const notificationFilter = filter === 'unread' ? 'unread' : 'all';
-      const sourceLimit = Math.max(parsedOffset + parsedLimit + 20, 50);
-      const notifications = await this.buildNotificationsFeed(userId, sourceLimit);
-      const filteredNotifications = notificationFilter === 'unread'
-        ? notifications.filter((notification) => notification.unread)
-        : notifications;
-      const paginatedNotifications = filteredNotifications.slice(parsedOffset, parsedOffset + parsedLimit);
+      const requestedLimit = Number.parseInt(String(limit), 10);
+      const requestedOffset = Number.parseInt(String(offset), 10);
+      const parsedLimit = Math.max(1, Math.min(Number.isFinite(requestedLimit) ? requestedLimit : 20, 50));
+      const parsedOffset = Math.max(Number.isFinite(requestedOffset) ? requestedOffset : 0, 0);
+      const notificationFilter: NotificationFilter = filter === 'unread' ? 'unread' : 'all';
+      const { notifications, total } = await this.buildNotificationsFeed(
+        userId,
+        parsedLimit,
+        parsedOffset,
+        notificationFilter,
+      );
+
+      res.setHeader('Cache-Control', 'private, no-store');
 
       res.json({
         success: true,
-        data: paginatedNotifications,
+        data: notifications,
         pagination: {
           page: Math.floor(parsedOffset / parsedLimit) + 1,
           limit: parsedLimit,
-          total: filteredNotifications.length,
-          totalPages: Math.ceil(filteredNotifications.length / parsedLimit) || 1,
+          total,
+          totalPages: Math.ceil(total / parsedLimit) || 1,
         },
       });
     } catch (error) {
@@ -989,14 +1249,18 @@ class UserController {
           where: { userId },
         });
       } else {
-        const notifications = await this.buildNotificationsFeed(userId, 250);
-        await prisma.notificationRead.createMany({
-          data: notifications.map((notification) => ({
-            userId,
-            notificationKey: notification.id,
-          })),
-          skipDuplicates: true,
-        });
+        const events = notificationEventsSql(userId);
+        await prisma.$executeRaw(Prisma.sql`
+          WITH notification_events AS (${events})
+          INSERT INTO notification_reads ("id", "createdAt", "userId", "notificationKey")
+          SELECT
+            'notification-read:' || md5(${userId} || ':' || event."id"),
+            CURRENT_TIMESTAMP,
+            ${userId},
+            event."id"
+          FROM notification_events AS event
+          ON CONFLICT ("userId", "notificationKey") DO NOTHING
+        `);
       }
 
       res.json({ success: true });
@@ -1130,7 +1394,8 @@ class UserController {
   }
 
   private async buildProfilePayload(targetUserId: string, currentUserId?: string | null) {
-    const [user, wantToHearCount] = await Promise.all([
+    const currentYearStart = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1));
+    const [user, wantToHearCount, thisYearDiaryEntries] = await Promise.all([
       prisma.user.findUnique({
         where: { id: targetUserId },
         select: {
@@ -1156,6 +1421,12 @@ class UserController {
       prisma.wantToHear.count({
         where: { userId: targetUserId },
       }),
+      prisma.diaryEntry.count({
+        where: {
+          userId: targetUserId,
+          listenedAt: { gte: currentYearStart },
+        },
+      }),
     ]);
 
     if (!user) {
@@ -1174,6 +1445,7 @@ class UserController {
       _count: {
         ...user._count,
         wantToHear: wantToHearCount,
+        thisYearDiaryEntries,
       },
       favoriteAlbums: favorites.favoriteAlbums,
       favoriteSongs: favorites.favoriteSongs,
@@ -1227,162 +1499,128 @@ class UserController {
     };
   }
 
-  private async buildNotificationsFeed(userId: string, sourceLimit: number) {
-    const [follows, reviewLikes, reviewComments, listLikes] = await Promise.all([
-      prisma.userFollow.findMany({
-        where: { followingId: userId },
-        include: {
-          follower: {
-            select: {
-              id: true,
-              username: true,
-              displayName: true,
-              avatarUrl: true,
-              createdAt: true,
-            },
-          },
+  private async buildNotificationsFeed(
+    userId: string,
+    limit: number,
+    offset: number,
+    filter: NotificationFilter,
+  ) {
+    const events = notificationEventsSql(userId);
+    const unreadFilter = filter === 'unread'
+      ? Prisma.sql`WHERE read_state."id" IS NULL`
+      : Prisma.empty;
+    const [result] = await prisma.$queryRaw<NotificationFeedQueryRow[]>(Prisma.sql`
+      WITH notification_events AS (${events}),
+      filtered_events AS (
+        SELECT
+          event.*,
+          (read_state."id" IS NULL) AS "unread"
+        FROM notification_events AS event
+        LEFT JOIN notification_reads AS read_state
+          ON read_state."userId" = ${userId}
+          AND read_state."notificationKey" = event."id"
+        ${unreadFilter}
+      ),
+      paged_events AS (
+        SELECT *
+        FROM filtered_events AS filtered_event
+        ORDER BY filtered_event."createdAt" DESC, filtered_event."id" DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      )
+      SELECT
+        COALESCE(
+          jsonb_agg(
+            to_jsonb(paged_event)
+            ORDER BY paged_event."createdAt" DESC, paged_event."id" DESC
+          ),
+          '[]'::jsonb
+        ) AS "events",
+        (SELECT COUNT(*)::int FROM filtered_events) AS "total"
+      FROM paged_events AS paged_event
+    `);
+    const rows = result?.events ?? [];
+    const total = result?.total ?? 0;
+
+    const actorIds = [...new Set(rows.map((row) => row.actorId))];
+    const releaseIds = [...new Set(rows.flatMap((row) => row.releaseId ? [row.releaseId] : []))];
+    const listIds = [...new Set(rows.flatMap((row) => row.listId ? [row.listId] : []))];
+    const [actors, releases, lists] = await Promise.all([
+      prisma.user.findMany({
+        where: { id: { in: actorIds } },
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          avatarUrl: true,
+          createdAt: true,
         },
-        orderBy: { createdAt: 'desc' },
-        take: sourceLimit,
       }),
-      prisma.reviewLike.findMany({
-        where: {
-          review: {
-            userId,
-          },
-          userId: { not: userId },
-        },
-        include: {
-          user: {
-            select: {
-              id: true,
-              username: true,
-              displayName: true,
-              avatarUrl: true,
-              createdAt: true,
-            },
-          },
-          review: {
-            include: {
-              release: {
-                include: releaseSummaryInclude,
-              },
-            },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: sourceLimit,
+      prisma.release.findMany({
+        where: { id: { in: releaseIds } },
+        include: releaseSummaryInclude,
       }),
-      prisma.reviewComment.findMany({
-        where: {
-          review: {
-            userId,
-          },
-          userId: { not: userId },
+      prisma.list.findMany({
+        where: { id: { in: listIds } },
+        select: {
+          id: true,
+          title: true,
         },
-        include: {
-          user: {
-            select: {
-              id: true,
-              username: true,
-              displayName: true,
-              avatarUrl: true,
-              createdAt: true,
-            },
-          },
-          review: {
-            include: {
-              release: {
-                include: releaseSummaryInclude,
-              },
-            },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: sourceLimit,
-      }),
-      prisma.listLike.findMany({
-        where: {
-          list: {
-            userId,
-          },
-          userId: { not: userId },
-        },
-        include: {
-          user: {
-            select: {
-              id: true,
-              username: true,
-              displayName: true,
-              avatarUrl: true,
-              createdAt: true,
-            },
-          },
-          list: {
-            select: {
-              id: true,
-              title: true,
-            },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: sourceLimit,
       }),
     ]);
 
-    const baseNotifications = [
-      ...follows.map((follow) => ({
-        id: `follow-${follow.id}`,
-        type: 'follow',
-        createdAt: follow.createdAt,
-        user: serializeUserSummary(follow.follower),
-        text: `${follow.follower.displayName || follow.follower.username} followed you`,
-        targetUrl: `/users/${follow.follower.id}`,
-      })),
-      ...reviewLikes.map((like) => ({
-        id: `review-like-${like.id}`,
-        type: 'review_like',
-        createdAt: like.createdAt,
-        user: serializeUserSummary(like.user),
-        text: `${like.user.displayName || like.user.username} liked your review of ${like.review.release.title}`,
-        release: serializeReleaseSummary(like.review.release),
-        targetUrl: `/releases/${like.review.release.id}#review-${like.review.id}`,
-      })),
-      ...reviewComments.map((comment) => ({
-        id: `review-comment-${comment.id}`,
-        type: 'review_comment',
-        createdAt: comment.createdAt,
-        user: serializeUserSummary(comment.user),
-        text: `${comment.user.displayName || comment.user.username} commented on your review of ${comment.review.release.title}`,
-        release: serializeReleaseSummary(comment.review.release),
-        targetUrl: `/releases/${comment.review.release.id}#review-${comment.review.id}`,
-      })),
-      ...listLikes.map((like) => ({
-        id: `list-like-${like.id}`,
-        type: 'list_like',
-        createdAt: like.createdAt,
-        user: serializeUserSummary(like.user),
-        text: `${like.user.displayName || like.user.username} liked your list ${like.list.title}`,
-        list: like.list,
-        targetUrl: `/lists/${like.list.id}`,
-      })),
-    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const actorsById = new Map(actors.map((actor) => [actor.id, actor]));
+    const releasesById = new Map(releases.map((release) => [release.id, release]));
+    const listsById = new Map(lists.map((list) => [list.id, list]));
+    const notifications = rows.map((row) => {
+      const actor = actorsById.get(row.actorId)!;
+      const release = row.releaseId ? releasesById.get(row.releaseId) : null;
+      const list = row.listId ? listsById.get(row.listId) : null;
+      const actorName = actor.displayName || actor.username;
 
-    const readRows = baseNotifications.length
-      ? await prisma.notificationRead.findMany({
-          where: {
-            userId,
-            notificationKey: { in: baseNotifications.map((notification) => notification.id) },
-          },
-          select: { notificationKey: true },
-        })
-      : [];
-    const readSet = new Set(readRows.map((row) => row.notificationKey));
+      if (row.type === 'follow') {
+        return {
+          id: row.id,
+          type: row.type,
+          createdAt: row.createdAt,
+          user: serializeUserSummary(actor),
+          text: `${actorName} followed you`,
+          targetUrl: `/users/${actor.id}`,
+          unread: row.unread,
+        };
+      }
 
-    return baseNotifications.map((notification) => ({
-      ...notification,
-      unread: !readSet.has(notification.id),
-    }));
+      if (row.type === 'review_like' || row.type === 'review_comment') {
+        const action = row.type === 'review_like' ? 'liked' : 'commented on';
+        return {
+          id: row.id,
+          type: row.type,
+          createdAt: row.createdAt,
+          user: serializeUserSummary(actor),
+          text: `${actorName} ${action} your review of ${release!.title}`,
+          release: serializeReleaseSummary(release!),
+          targetUrl: `/releases/${release!.id}#review-${row.reviewId}`,
+          unread: row.unread,
+        };
+      }
+
+      const action = row.type === 'list_like' ? 'liked' : 'commented on';
+      return {
+        id: row.id,
+        type: row.type,
+        createdAt: row.createdAt,
+        user: serializeUserSummary(actor),
+        text: `${actorName} ${action} your list ${list!.title}`,
+        list: list!,
+        targetUrl: `/lists/${list!.id}`,
+        unread: row.unread,
+      };
+    });
+
+    return {
+      notifications,
+      total,
+    };
   }
 
   private async getRelationshipMap(currentUserId: string | undefined, targetUserIds: string[]) {

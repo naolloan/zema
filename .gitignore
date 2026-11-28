@@ -40,6 +40,11 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+*.swp
+*.swo
+
+# TypeScript incremental build info
+*.tsbuildinfo
 
 # Local tooling
 .codex

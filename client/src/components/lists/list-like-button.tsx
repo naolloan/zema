@@ -69,8 +69,8 @@ export function ListLikeButton({ listId, ownerId, initialLikesCount = 0, initial
       }}
       disabled={!canLike || pending}
       className={isLiked
-        ? 'inline-flex items-center gap-2 rounded-full bg-[#ff7b54]/18 px-3 py-2 text-sm font-semibold text-[#ffe2d8] transition hover:bg-[#ff7b54]/24 disabled:cursor-not-allowed disabled:opacity-60'
-        : 'inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-60'}
+        ? 'inline-flex items-center gap-2 rounded-md border border-white/16 bg-white/[0.07] px-3 py-2 text-sm font-semibold text-[#e6d58e] transition hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-60'
+        : 'inline-flex items-center gap-2 rounded-md border border-white/10 bg-transparent px-3 py-2 text-sm font-semibold text-white/66 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-60'}
     >
       {pending ? <BrandLoader className="h-4 w-auto" /> : <Heart className={isLiked ? 'h-4 w-4 fill-current' : 'h-4 w-4'} />}
       {likesCount}

@@ -1,439 +1,525 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Activity, Search, Sparkles, Waves } from 'lucide-react'
+import { CalendarDays, Heart, ListMusic, MessageCircle, Star, UserPlus } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import { ListCard } from '@/components/lists/list-card'
-import { Input } from '@/components/ui/input'
+import { ListLikeButton } from '@/components/lists/list-like-button'
+import { CoverArt } from '@/components/music/cover-art'
+import { ReviewCard } from '@/components/music/review-card'
+import { FollowButton } from '@/components/profile/follow-button'
 import { UserAvatar } from '@/components/profile/user-avatar'
-import { ReleaseCard } from './release-card'
-import { ArtistCreditLine } from './artist-credit-line'
-import { ReviewCard } from './review-card'
-import { searchMusic, getTopReleases, getRecentDiaryEntries, getRecentReviews } from '@/lib/music-api'
-import { searchUsers } from '@/lib/auth-api'
-import { formatDate } from '@/lib/utils'
-import type { ChartResponse, DiaryEntry, Review, SearchResult, User } from '@/types'
+import { getRankedLists, searchUsers } from '@/lib/auth-api'
+import { getRecentDiaryEntries, getRecentReviews, getReleases } from '@/lib/music-api'
+import { formatDate, formatRatingValue } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
+import type {
+  DiaryEntry,
+  List,
+  ListDiscoverySort,
+  Release,
+  ReleaseCatalogFilters,
+  ReleaseCatalogSort,
+  Review,
+  User,
+} from '@/types'
 
-type SearchScope = 'all' | 'artist' | 'release' | 'track' | 'user' | 'list'
-type SearchHistoryEntry = { query: string; scope: SearchScope }
+type ExploreTab = 'releases' | 'members' | 'lists' | 'reviews' | 'diary'
 
-const SEARCH_HISTORY_KEY_PREFIX = 'zema-search-history'
+const tabs: Array<{ value: ExploreTab; label: string }> = [
+  { value: 'releases', label: 'Releases' },
+  { value: 'members', label: 'Members' },
+  { value: 'lists', label: 'Lists' },
+  { value: 'reviews', label: 'Reviews' },
+  { value: 'diary', label: 'Diary' },
+]
 
-function formatSearchScopeLabel(scope: SearchScope) {
-  return {
-    all: 'Everything',
-    artist: 'Artists',
-    release: 'Releases',
-    track: 'Tracks',
-    list: 'Lists',
-    user: 'Users',
-  }[scope]
+const decadeOptions = [
+  { value: '', label: 'Any decade' },
+  { value: '2020s', label: '2020s' },
+  { value: '2010s', label: '2010s' },
+  { value: '2000s', label: '2000s' },
+  { value: '1990s', label: '1990s' },
+  { value: '1980s', label: '1980s' },
+  { value: '1970s', label: '1970s' },
+]
+
+const genreOptions = [
+  { value: '', label: 'Any genre' },
+  { value: 'pop', label: 'Pop' },
+  { value: 'hip hop', label: 'Hip hop' },
+  { value: 'r&b', label: 'R&B' },
+  { value: 'rock', label: 'Rock' },
+  { value: 'jazz', label: 'Jazz' },
+  { value: 'electronic', label: 'Electronic' },
+  { value: 'ethiopian', label: 'Ethiopian' },
+]
+
+const releaseSortOptions: Array<{ value: ReleaseCatalogSort; label: string }> = [
+  { value: 'popular', label: 'Popular' },
+  { value: 'rating', label: 'Rating' },
+  { value: 'recent', label: 'New' },
+  { value: 'name', label: 'Name' },
+]
+
+function formatCompactCount(value: number) {
+  return new Intl.NumberFormat('en-US', {
+    notation: 'compact',
+    maximumFractionDigits: value >= 1000 ? 1 : 0,
+  }).format(value)
 }
 
 export function ExploreView() {
   const user = useAuthStore((state) => state.user)
-  const [query, setQuery] = useState('')
-  const [searchScope, setSearchScope] = useState<SearchScope>('all')
-  const [searchResult, setSearchResult] = useState<SearchResult | null>(null)
-  const [userSearchResult, setUserSearchResult] = useState<User[]>([])
-  const [charts, setCharts] = useState<{ albums: ChartResponse | null; singles: ChartResponse | null }>({
-    albums: null,
-    singles: null,
+  const [activeTab, setActiveTab] = useState<ExploreTab>('releases')
+  const [releaseFilters, setReleaseFilters] = useState<ReleaseCatalogFilters>({
+    decade: '',
+    genre: '',
+    type: undefined,
+    sort: 'popular',
+    limit: 30,
+    offset: 0,
   })
-  const [recentReviews, setRecentReviews] = useState<Review[]>([])
-  const [recentDiary, setRecentDiary] = useState<DiaryEntry[]>([])
-  const [loadingCharts, setLoadingCharts] = useState(true)
-  const [searching, setSearching] = useState(false)
-  const [hasSearched, setHasSearched] = useState(false)
-  const [searchHistory, setSearchHistory] = useState<SearchHistoryEntry[]>([])
+  const [releases, setReleases] = useState<Release[]>([])
+  const [releaseTotal, setReleaseTotal] = useState(0)
+  const [memberQuery, setMemberQuery] = useState('')
+  const [members, setMembers] = useState<User[]>([])
+  const [membersTotal, setMembersTotal] = useState(0)
+  const [listSort, setListSort] = useState<ListDiscoverySort>('popular')
+  const [lists, setLists] = useState<List[]>([])
+  const [listsTotal, setListsTotal] = useState(0)
+  const [reviews, setReviews] = useState<Review[]>([])
+  const [reviewsTotal, setReviewsTotal] = useState(0)
+  const [diary, setDiary] = useState<DiaryEntry[]>([])
+  const [diaryTotal, setDiaryTotal] = useState(0)
+  const [loading, setLoading] = useState<ExploreTab | null>('releases')
+  const [error, setError] = useState<string | null>(null)
+
+  const canLoadMoreReleases = releases.length < releaseTotal
+  const canLoadMoreMembers = members.length < membersTotal && memberQuery.trim().length > 0
+  const canLoadMoreLists = lists.length < listsTotal
+  const canLoadMoreReviews = reviews.length < reviewsTotal
+  const canLoadMoreDiary = diary.length < diaryTotal
 
   useEffect(() => {
-    async function loadDiscovery() {
-      setLoadingCharts(true)
-      const [albums, singles, reviews, diary] = await Promise.all([
-        getTopReleases('ALBUM', 6),
-        getTopReleases('SINGLE', 6),
-        getRecentReviews(3, 0),
-        getRecentDiaryEntries(3, 0),
-      ])
-      setCharts({ albums, singles })
-      setRecentReviews(reviews?.data || [])
-      setRecentDiary(diary?.data || [])
-      setLoadingCharts(false)
-    }
-
-    loadDiscovery()
-  }, [])
+    loadReleases({ ...releaseFilters, offset: 0 }, false)
+  }, [releaseFilters.decade, releaseFilters.genre, releaseFilters.type, releaseFilters.sort])
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
-      return
+    if (activeTab === 'lists' && !lists.length) {
+      loadLists(listSort, 0, false)
     }
-
-    if (!user?.id) {
-      setSearchHistory([])
-      return
+    if (activeTab === 'reviews' && !reviews.length) {
+      loadReviews(0, false)
     }
+    if (activeTab === 'diary' && !diary.length) {
+      loadDiary(0, false)
+    }
+  }, [activeTab])
 
+  useEffect(() => {
+    if (activeTab === 'lists') {
+      loadLists(listSort, 0, false)
+    }
+  }, [listSort])
+
+  async function loadReleases(filters: ReleaseCatalogFilters, append: boolean) {
+    setLoading('releases')
+    setError(null)
     try {
-      const stored = window.localStorage.getItem(`${SEARCH_HISTORY_KEY_PREFIX}:${user.id}`)
-      if (!stored) {
-        setSearchHistory([])
-        return
-      }
-
-      const parsed = JSON.parse(stored) as SearchHistoryEntry[]
-      setSearchHistory(Array.isArray(parsed) ? parsed.slice(0, 8) : [])
+      const response = await getReleases(filters)
+      setReleases((current) => append ? [...current, ...(response?.data || [])] : response?.data || [])
+      setReleaseTotal(response?.pagination.total || 0)
+      setReleaseFilters((current) => ({ ...current, offset: filters.offset || 0 }))
     } catch {
-      setSearchHistory([])
-    }
-  }, [user?.id])
-
-  function persistSearchHistory(nextHistory: SearchHistoryEntry[]) {
-    setSearchHistory(nextHistory)
-    if (typeof window !== 'undefined' && user?.id) {
-      window.localStorage.setItem(`${SEARCH_HISTORY_KEY_PREFIX}:${user.id}`, JSON.stringify(nextHistory))
+      setError('Unable to load releases right now.')
+    } finally {
+      setLoading(null)
     }
   }
 
-  function saveSearchToHistory(nextQuery: string, nextScope: SearchScope) {
-    if (!user?.id) {
-      return
-    }
-
-    const normalized = nextQuery.trim()
+  async function loadMembers(query: string, offset: number, append: boolean) {
+    const normalized = query.trim()
     if (!normalized) {
+      setMembers([])
+      setMembersTotal(0)
       return
     }
 
-    const deduped = [
-      { query: normalized, scope: nextScope },
-      ...searchHistory.filter((entry) => !(entry.query.toLowerCase() === normalized.toLowerCase() && entry.scope === nextScope)),
-    ].slice(0, 8)
-
-    persistSearchHistory(deduped)
+    setLoading('members')
+    setError(null)
+    try {
+      const response = await searchUsers(normalized, 20, offset)
+      setMembers((current) => append ? [...current, ...response.data] : response.data)
+      setMembersTotal(response.pagination.total)
+    } catch {
+      setError('Unable to search members right now.')
+    } finally {
+      setLoading(null)
+    }
   }
 
-  async function runSearch(nextQuery: string, nextScope: SearchScope) {
-    const normalized = nextQuery.trim()
-    if (!normalized) return
-
-    setSearching(true)
-    setHasSearched(true)
-    setQuery(normalized)
-    setSearchScope(nextScope)
-
-    if (nextScope === 'user') {
-      const result = await searchUsers(normalized, 12, 0)
-      setUserSearchResult(result.data)
-      setSearchResult(null)
-    } else {
-      const [result, users] = await Promise.all([
-        searchMusic(normalized, nextScope),
-        nextScope === 'all' ? searchUsers(normalized, 12, 0) : Promise.resolve(null),
-      ])
-      setSearchResult(result)
-      setUserSearchResult(users?.data || [])
+  async function loadLists(sort: ListDiscoverySort, offset: number, append: boolean) {
+    if (sort === 'network' && !user) {
+      setLists([])
+      setListsTotal(0)
+      setError('Sign in and follow members to browse network lists.')
+      return
     }
 
-    saveSearchToHistory(normalized, nextScope)
-    setSearching(false)
+    setLoading('lists')
+    setError(null)
+    try {
+      const response = await getRankedLists(sort, 12, offset)
+      setLists((current) => append ? [...current, ...response.data] : response.data)
+      setListsTotal(response.pagination.total)
+    } catch {
+      setLists([])
+      setListsTotal(0)
+      setError(sort === 'network' ? 'Sign in and follow members to browse network lists.' : 'Unable to load lists right now.')
+    } finally {
+      setLoading(null)
+    }
   }
 
-  async function handleSearch(event: React.FormEvent<HTMLFormElement>) {
+  async function loadReviews(offset: number, append: boolean) {
+    setLoading('reviews')
+    setError(null)
+    try {
+      const response = await getRecentReviews(12, offset)
+      setReviews((current) => append ? [...current, ...(response?.data || [])] : response?.data || [])
+      setReviewsTotal(response?.pagination.total || 0)
+    } catch {
+      setError('Unable to load reviews right now.')
+    } finally {
+      setLoading(null)
+    }
+  }
+
+  async function loadDiary(offset: number, append: boolean) {
+    setLoading('diary')
+    setError(null)
+    try {
+      const response = await getRecentDiaryEntries(12, offset)
+      setDiary((current) => append ? [...current, ...(response?.data || [])] : response?.data || [])
+      setDiaryTotal(response?.pagination.total || 0)
+    } catch {
+      setError('Unable to load diary entries right now.')
+    } finally {
+      setLoading(null)
+    }
+  }
+
+  function handleMemberSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await runSearch(query, searchScope)
-  }
-
-  function clearSearchHistory() {
-    persistSearchHistory([])
-    if (typeof window !== 'undefined' && user?.id) {
-      window.localStorage.removeItem(`${SEARCH_HISTORY_KEY_PREFIX}:${user.id}`)
-    }
+    void loadMembers(memberQuery, 0, false)
   }
 
   function handleReviewChange(nextReview: Review) {
-    setRecentReviews((current) => current.map((review) => (review.id === nextReview.id ? nextReview : review)))
+    setReviews((current) => current.map((review) => (review.id === nextReview.id ? nextReview : review)))
   }
 
-  const hasSearch = hasSearched && query.trim().length > 0 && (searchScope === 'user' ? true : Boolean(searchResult) || userSearchResult.length > 0)
-  const musicSearchResult = searchScope === 'user' ? null : searchResult
-  const showUsers = searchScope === 'all'
-  const showArtists = searchScope === 'all' || searchScope === 'artist'
-  const showReleases = searchScope === 'all' || searchScope === 'release'
-  const showTracks = searchScope === 'all' || searchScope === 'track'
-  const showLists = searchScope === 'all' || searchScope === 'list'
+  function handleLoadMore() {
+    if (activeTab === 'releases' && canLoadMoreReleases) {
+      const nextOffset = releases.length
+      void loadReleases({ ...releaseFilters, offset: nextOffset }, true)
+    }
+    if (activeTab === 'members' && canLoadMoreMembers) {
+      void loadMembers(memberQuery, members.length, true)
+    }
+    if (activeTab === 'lists' && canLoadMoreLists) {
+      void loadLists(listSort, lists.length, true)
+    }
+    if (activeTab === 'reviews' && canLoadMoreReviews) {
+      void loadReviews(reviews.length, true)
+    }
+    if (activeTab === 'diary' && canLoadMoreDiary) {
+      void loadDiary(diary.length, true)
+    }
+  }
 
-  const searchContent = searchScope === 'user' ? (
-    <section className="rounded-[1.9rem] border border-[#8ecae6]/18 bg-[linear-gradient(180deg,rgba(142,202,230,0.12),rgba(255,255,255,0.04))] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
-      <h2 className="text-lg font-semibold text-white">Users</h2>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {userSearchResult.length ? userSearchResult.map((person) => (
-          <Link key={person.id} href={`/users/${person.id}`} className="flex items-center gap-4 rounded-[1.5rem] border border-white/10 bg-[#101720]/88 p-4 transition hover:border-[#8ecae6]/35 hover:bg-[#131a24]">
-            <UserAvatar user={person} className="h-14 w-14" textClassName="text-lg" />
-            <div className="min-w-0">
-              <p className="truncate font-semibold text-white">{person.displayName || person.username}</p>
-              <p className="truncate text-sm text-white/56">@{person.username}</p>
-              <p className="mt-1 text-xs uppercase tracking-[0.2em] text-[#8ecae6]">
-                {person.counts?.followers || 0} followers
-              </p>
-            </div>
-          </Link>
-        )) : <p className="text-sm text-white/60">No user matches yet.</p>}
-      </div>
-    </section>
-  ) : musicSearchResult ? (
-    <section className="space-y-8">
-      {showUsers ? (
-        <div className="rounded-[1.9rem] border border-[#8ecae6]/18 bg-[linear-gradient(180deg,rgba(142,202,230,0.12),rgba(255,255,255,0.04))] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
-          <h2 className="text-lg font-semibold text-white">Users</h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {userSearchResult.length ? userSearchResult.map((person) => (
-              <Link key={person.id} href={`/users/${person.id}`} className="flex items-center gap-4 rounded-[1.5rem] border border-white/10 bg-[#101720]/88 p-4 transition hover:border-[#8ecae6]/35 hover:bg-[#131a24]">
-                <UserAvatar user={person} className="h-14 w-14" textClassName="text-lg" />
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-white">{person.displayName || person.username}</p>
-                  <p className="truncate text-sm text-white/56">@{person.username}</p>
-                  <p className="mt-1 text-xs uppercase tracking-[0.2em] text-[#8ecae6]">
-                    {person.counts?.followers || 0} followers
-                  </p>
-                </div>
-              </Link>
-            )) : <p className="text-sm text-white/60">No user matches yet.</p>}
-          </div>
-        </div>
-      ) : null}
-
-      {showArtists ? (
-        <div className="rounded-[1.9rem] border border-[#8ecae6]/18 bg-[linear-gradient(180deg,rgba(142,202,230,0.12),rgba(255,255,255,0.04))] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
-          <h2 className="text-lg font-semibold text-white">Artists</h2>
-          <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {musicSearchResult.artists.length ? musicSearchResult.artists.map((artist) => (
-              <Link key={artist.id} href={`/artists/${artist.id}`} className="block rounded-2xl border border-white/10 bg-[#0f141d]/86 px-4 py-3 transition hover:border-[#8ecae6]/35 hover:bg-[#131a24]">
-                <p className="font-medium text-white">{artist.name}</p>
-                <p className="mt-1 text-xs uppercase tracking-[0.22em] text-[#8ecae6]">{artist.type}</p>
-              </Link>
-            )) : <p className="text-sm text-white/60">No artist matches yet.</p>}
-          </div>
-        </div>
-      ) : null}
-
-      {showReleases ? (
-        <div className="rounded-[1.9rem] border border-[#f4d35e]/16 bg-[linear-gradient(180deg,rgba(244,211,94,0.1),rgba(255,255,255,0.04))] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
-          <h2 className="text-lg font-semibold text-white">Releases</h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {musicSearchResult.releases.length ? musicSearchResult.releases.map((release) => (
-              <ReleaseCard key={release.id} release={release} />
-            )) : <p className="text-sm text-white/60">No release matches yet.</p>}
-          </div>
-        </div>
-      ) : null}
-
-      {showLists ? (
-        <div className="rounded-[1.9rem] border border-[#ff7b54]/18 bg-[linear-gradient(180deg,rgba(255,123,84,0.12),rgba(255,255,255,0.04))] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
-          <h2 className="text-lg font-semibold text-white">Lists</h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {musicSearchResult.lists.length ? musicSearchResult.lists.map((list) => (
-              <ListCard key={list.id} list={list} />
-            )) : <p className="text-sm text-white/60">No list matches yet.</p>}
-          </div>
-        </div>
-      ) : null}
-
-      {showTracks ? (
-        <div className="rounded-[1.9rem] border border-[#2a9d8f]/16 bg-[linear-gradient(180deg,rgba(42,157,143,0.1),rgba(255,255,255,0.04))] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
-          <h2 className="text-lg font-semibold text-white">Tracks</h2>
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {musicSearchResult.tracks.length ? musicSearchResult.tracks.map((track) => (
-              <div key={track.id} className="rounded-2xl border border-white/10 bg-[#101720]/88 p-4">
-                <Link href={`/tracks/${track.id}`} className="font-medium text-white transition hover:text-[#ffe082]">
-                  {track.title}
-                </Link>
-                <ArtistCreditLine credits={track.artistCredits} className="mt-1 block text-xs text-white/62" />
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-                  <Link href={`/tracks/${track.id}`} className="inline-flex text-[#8ecae6] transition hover:text-[#d0effa]">
-                    Open track page
-                  </Link>
-                  {track.release ? (
-                    <Link href={`/releases/${track.release.id}`} className="inline-flex text-[#f4d35e] transition hover:text-[#ffe082]">
-                      From {track.release.title}
-                    </Link>
-                  ) : null}
-                </div>
-              </div>
-            )) : <p className="text-sm text-white/60">No track matches yet.</p>}
-          </div>
-        </div>
-      ) : null}
-    </section>
-  ) : null
+  const canLoadMore = useMemo(() => {
+    if (activeTab === 'releases') return canLoadMoreReleases
+    if (activeTab === 'members') return canLoadMoreMembers
+    if (activeTab === 'lists') return canLoadMoreLists
+    if (activeTab === 'reviews') return canLoadMoreReviews
+    return canLoadMoreDiary
+  }, [activeTab, canLoadMoreDiary, canLoadMoreLists, canLoadMoreMembers, canLoadMoreReleases, canLoadMoreReviews])
 
   return (
-    <main className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-10 sm:px-6 lg:px-8">
-      <section className="overflow-hidden rounded-[2.25rem] border border-[#f4d35e]/20 bg-[radial-gradient(circle_at_top_left,_rgba(255,123,84,0.24),_transparent_30%),radial-gradient(circle_at_top_right,_rgba(42,157,143,0.24),_transparent_24%),linear-gradient(145deg,_rgba(255,255,255,0.1),_rgba(255,255,255,0.04))] p-8 shadow-[0_24px_90px_rgba(0,0,0,0.32)]">
-        <p className="text-xs font-semibold uppercase tracking-[0.32em] text-[#f4d35e]">Discovery Hub</p>
-        <div className="mt-4 grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
-          <div>
-            <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-              Find the records people actually care about, then dive straight into the conversation.
-            </h1>
-            <p className="mt-4 max-w-2xl text-base leading-8 text-white/72">
-              Search artists, releases, and tracks from the live music catalog, browse the community charts, or jump into the latest reviews and listening activity.
-            </p>
-          </div>
-          <div className="grid gap-3 rounded-[1.9rem] border border-white/10 bg-[#111318]/78 p-4 text-sm text-white/78">
-            <div className="flex items-center gap-3 rounded-2xl border border-[#f4d35e]/18 bg-[linear-gradient(135deg,rgba(244,211,94,0.16),rgba(255,255,255,0.03))] p-4">
-              <Sparkles className="h-4 w-4 text-[#f4d35e]" />
-              Dynamic top charts by release type
-            </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-[#8ecae6]/18 bg-[linear-gradient(135deg,rgba(142,202,230,0.14),rgba(255,255,255,0.03))] p-4">
-              <Search className="h-4 w-4 text-[#8ecae6]" />
-              Faster targeted search with artist, release, and track scopes
-            </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-[#2a9d8f]/18 bg-[linear-gradient(135deg,rgba(42,157,143,0.14),rgba(255,255,255,0.03))] p-4">
-              <Waves className="h-4 w-4 text-[#2a9d8f]" />
-              Live paths into reviews, activity, and listener profiles
-            </div>
-          </div>
-        </div>
+    <main className="mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
+      <header className="border-b border-white/10 pb-6">
+        <p className="z-kicker">Explore</p>
+        <h1 className="mt-3 font-serif text-4xl font-semibold tracking-tight text-white">Browse the community.</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-7 text-white/62">
+          Find releases, members, lists, reviews and diary activity from across Ze&#465;ma.
+        </p>
+      </header>
 
-        <form onSubmit={handleSearch} className="mt-8 grid gap-3 md:grid-cols-[180px_1fr_auto]">
-          <select value={searchScope} onChange={(event) => setSearchScope(event.target.value as SearchScope)} className="h-12 rounded-full border border-white/14 bg-white/8 px-4 text-sm font-medium text-black outline-none">
-            <option value="all">Everything</option>
-            <option value="artist">Artists</option>
-            <option value="release">Releases</option>
-            <option value="track">Tracks</option>
-            <option value="list">Lists</option>
-            <option value="user">Users</option>
-          </select>
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={`Search ${searchScope === 'all' ? 'artists, releases, tracks, or lists' : formatSearchScopeLabel(searchScope).toLowerCase()}`}
-            className="h-12 rounded-full border-white/12 bg-white/10 px-5 text-white placeholder:text-white/40"
-          />
-          <button
-            type="submit"
-            className="inline-flex h-12 items-center justify-center rounded-full bg-[#f4d35e] px-6 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
-            disabled={searching}
-          >
-            {searching ? <BrandLoader className="h-4 w-auto" /> : 'Search'}
-          </button>
-        </form>
-
-        {user?.id && searchHistory.length ? (
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/42">Recent searches</p>
-            {searchHistory.map((entry) => (
-              <button
-                key={`${entry.scope}-${entry.query}`}
-                type="button"
-                onClick={() => void runSearch(entry.query, entry.scope)}
-                className="rounded-full border border-white/10 bg-white/[0.05] px-4 py-2 text-sm text-white/76 transition hover:border-white/20 hover:bg-white/[0.08]"
-              >
-                {entry.query} <span className="ml-2 text-xs uppercase tracking-[0.18em] text-white/42">{formatSearchScopeLabel(entry.scope)}</span>
-              </button>
-            ))}
+      <nav className="mt-6 border-b border-white/10">
+        <div className="flex gap-6 overflow-x-auto">
+          {tabs.map((tab) => (
             <button
+              key={tab.value}
               type="button"
-              onClick={clearSearchHistory}
-              className="rounded-full px-3 py-2 text-xs font-semibold uppercase tracking-[0.22em] text-[#8ecae6] transition hover:text-white"
+              onClick={() => setActiveTab(tab.value)}
+              className={activeTab === tab.value ? 'border-b border-[#00c030] py-3 text-sm font-semibold uppercase tracking-[0.975px] text-white' : 'border-b border-transparent py-3 text-sm font-semibold uppercase tracking-[0.975px] text-[#678] transition hover:text-white'}
             >
-              Clear
+              {tab.label}
             </button>
-          </div>
-        ) : null}
-      </section>
+          ))}
+        </div>
+      </nav>
 
-      {hasSearch ? (
-        searchContent
-      ) : (
-        <>
-          <section className="grid gap-8 xl:grid-cols-2">
-            {loadingCharts ? (
-              <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-8 text-white/64 xl:col-span-2">
-                <div className="flex items-center gap-3">
-                  <BrandLoader className="h-5 w-auto" />
-                  Loading charts...
-                </div>
-              </div>
-            ) : (
-              <>
-                <div>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#f4d35e]">Community Chart</p>
-                      <h2 className="mt-2 text-2xl font-semibold text-white">Top Albums</h2>
-                    </div>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {charts.albums?.items.map((item) => (
-                      <ReleaseCard key={item.release.id} release={{ ...item.release, averageRating: item.averageRating, ratingCount: item.ratingCount }} eyebrow={`#${item.rank}`} />
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#8ecae6]">Fast Movers</p>
-                      <h2 className="mt-2 text-2xl font-semibold text-white">Top Singles</h2>
-                    </div>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {charts.singles?.items.map((item) => (
-                      <ReleaseCard key={item.release.id} release={{ ...item.release, averageRating: item.averageRating, ratingCount: item.ratingCount }} eyebrow={`#${item.rank}`} />
-                    ))}
-                  </div>
-                </div>
-              </>
+      {error ? <p className="mt-5 border border-[#ffb4a2]/20 bg-[#ffb4a2]/8 px-4 py-3 text-sm text-[#ffcabd]">{error}</p> : null}
+
+      <div className="mt-7">
+        {activeTab === 'releases' ? (
+          <section>
+            <FilterBar>
+              <FilterSelect
+                label="Decade"
+                value={releaseFilters.decade || ''}
+                onChange={(value) => setReleaseFilters((current) => ({ ...current, decade: value, offset: 0 }))}
+                options={decadeOptions}
+              />
+              <FilterSelect
+                label="Genre"
+                value={releaseFilters.genre || ''}
+                onChange={(value) => setReleaseFilters((current) => ({ ...current, genre: value, offset: 0 }))}
+                options={genreOptions}
+              />
+              <FilterSelect
+                label="Type"
+                value={releaseFilters.type || ''}
+                onChange={(value) => setReleaseFilters((current) => ({ ...current, type: value ? value as Release['type'] : undefined, offset: 0 }))}
+                options={[
+                  { value: '', label: 'Any type' },
+                  { value: 'ALBUM', label: 'Albums' },
+                  { value: 'EP', label: 'EPs' },
+                  { value: 'SINGLE', label: 'Singles' },
+                  { value: 'MIXTAPE', label: 'Mixtapes' },
+                ]}
+              />
+              <FilterSelect
+                label="Sort"
+                value={releaseFilters.sort || 'popular'}
+                onChange={(value) => setReleaseFilters((current) => ({ ...current, sort: value as ReleaseCatalogSort, offset: 0 }))}
+                options={releaseSortOptions}
+              />
+            </FilterBar>
+
+            <ReleasePosterGrid releases={releases} loading={loading === 'releases'} />
+          </section>
+        ) : null}
+
+        {activeTab === 'members' ? (
+          <section>
+            <form onSubmit={handleMemberSearch} className="flex flex-col gap-3 border-b border-white/10 pb-5 sm:flex-row">
+              <input
+                value={memberQuery}
+                onChange={(event) => setMemberQuery(event.target.value)}
+                placeholder="Search members by username or display name"
+                className="h-11 flex-1 rounded bg-[#202830] px-4 text-sm text-white placeholder:text-[#678] outline-none ring-1 ring-white/10 transition focus:ring-white/22"
+              />
+              <button type="submit" className="h-11 rounded bg-[#00c030] px-5 text-sm font-bold text-white transition hover:bg-[#00a629]">
+                Search Members
+              </button>
+            </form>
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
+              {members.length ? members.map((member) => <MemberRow key={member.id} member={member} currentUserId={user?.id} />) : (
+                <EmptyState icon={<UserPlus className="h-5 w-5" />} text="Search for members to follow and explore their music life." />
+              )}
+            </div>
+          </section>
+        ) : null}
+
+        {activeTab === 'lists' ? (
+          <section>
+            <FilterBar>
+              <SegmentedButton value="popular" active={listSort === 'popular'} onClick={() => setListSort('popular')}>Popular</SegmentedButton>
+              <SegmentedButton value="recent" active={listSort === 'recent'} onClick={() => setListSort('recent')}>Recent</SegmentedButton>
+              <SegmentedButton value="network" active={listSort === 'network'} onClick={() => setListSort('network')}>Your Network</SegmentedButton>
+            </FilterBar>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {lists.length ? lists.map((list) => (
+                <ListCard
+                  key={list.id}
+                  list={list}
+                  action={<ListLikeButton listId={list.id} ownerId={list.user.id} initialLikesCount={list.likesCount} initialIsLiked={list.isLiked} />}
+                />
+              )) : <EmptyState icon={<ListMusic className="h-5 w-5" />} text="No lists match this view yet." />}
+            </div>
+          </section>
+        ) : null}
+
+        {activeTab === 'reviews' ? (
+          <section className="space-y-1">
+            {reviews.length ? reviews.map((review) => <ReviewCard key={review.id} review={review} onReviewChange={handleReviewChange} />) : (
+              <EmptyState icon={<MessageCircle className="h-5 w-5" />} text="No reviews yet." />
             )}
           </section>
+        ) : null}
 
-          <section className="grid gap-8 xl:grid-cols-[1.05fr_0.95fr]">
-            <div>
-              <div className="mb-4 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#ff7b54]">Recent Reviews</p>
-                  <h2 className="mt-2 text-2xl font-semibold text-white">Fresh writing from the community</h2>
-                </div>
-                <Link href="/reviews" className="text-sm font-medium text-[#f4d35e] transition hover:text-[#ffe082]">View all reviews</Link>
-              </div>
-              <div className="space-y-4">
-                {recentReviews.length ? recentReviews.map((review) => (
-                  <ReviewCard key={review.id} review={review} onReviewChange={handleReviewChange} />
-                )) : <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-5 text-sm text-white/56">No recent reviews yet.</div>}
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-4 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#2a9d8f]">Listening Activity</p>
-                  <h2 className="mt-2 text-2xl font-semibold text-white">What people logged lately</h2>
-                </div>
-                <Link href="/activity" className="text-sm font-medium text-[#f4d35e] transition hover:text-[#ffe082]">View activity feed</Link>
-              </div>
-              <div className="space-y-4">
-                {recentDiary.length ? recentDiary.map((entry) => (
-                  <article key={entry.id} className="rounded-[1.75rem] border border-[#2a9d8f]/14 bg-[linear-gradient(180deg,rgba(42,157,143,0.08),rgba(255,255,255,0.04))] p-5">
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.22em] text-white/45">
-                      <span>{formatDate(entry.listenedAt)}</span>
-                      {entry.user ? <Link href={`/users/${entry.user.id}`} className="text-[#8ecae6] transition hover:text-[#b9e4f4]">{entry.user.displayName || entry.user.username}</Link> : null}
-                    </div>
-                    <Link href={`/releases/${entry.release.id}`} className="mt-3 block text-xl font-semibold text-white transition hover:text-[#f4d35e]">
-                      {entry.release.title}
-                    </Link>
-                    <ArtistCreditLine credits={entry.release.artistCredits} className="mt-2 block text-sm text-white/60" />
-                    <p className="mt-3 text-sm leading-7 text-white/68">{entry.notes || (entry.review ? 'Logged with a linked review.' : 'Logged in the diary feed.')}</p>
-                  </article>
-                )) : <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-5 text-sm text-white/56">No recent listening activity yet.</div>}
-              </div>
-            </div>
+        {activeTab === 'diary' ? (
+          <section className="space-y-3">
+            {diary.length ? diary.map((entry) => <DiaryEntryRow key={entry.id} entry={entry} />) : (
+              <EmptyState icon={<CalendarDays className="h-5 w-5" />} text="No diary activity yet." />
+            )}
           </section>
-        </>
-      )}
+        ) : null}
+
+        {loading === activeTab ? (
+          <div className="mt-6 flex items-center gap-2 text-sm text-white/50">
+            <BrandLoader className="h-4 w-auto" />
+            Loading...
+          </div>
+        ) : null}
+
+        {canLoadMore ? (
+          <button
+            type="button"
+            onClick={handleLoadMore}
+            disabled={loading !== null}
+            className="mt-6 inline-flex h-10 items-center gap-2 rounded bg-[#28323c] px-4 text-sm font-bold text-[#def] transition hover:bg-[#33414d] disabled:opacity-60"
+          >
+            {loading ? <BrandLoader className="h-4 w-auto" /> : null}
+            Load more
+          </button>
+        ) : null}
+      </div>
     </main>
+  )
+}
+
+function FilterBar({ children }: { children: ReactNode }) {
+  return <div className="mb-6 flex flex-wrap items-end gap-3 border-b border-white/10 pb-5">{children}</div>
+}
+
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: Array<{ value: string; label: string }>
+}) {
+  return (
+    <label className="block min-w-[150px] text-xs font-semibold uppercase tracking-[0.18em] text-[#678]">
+      {label}
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 h-10 w-full rounded bg-[#202830] px-3 text-sm normal-case tracking-normal text-white outline-none ring-1 ring-white/10 transition focus:ring-white/22"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>{option.label}</option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function SegmentedButton({ active, onClick, children }: { value: string; active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={active ? 'rounded bg-[#00c030] px-4 py-2 text-sm font-bold text-white' : 'rounded bg-[#202830] px-4 py-2 text-sm font-bold text-[#9ab] transition hover:bg-[#28323c] hover:text-white'}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ReleasePosterGrid({ releases, loading }: { releases: Release[]; loading: boolean }) {
+  if (!releases.length && !loading) {
+    return <EmptyState icon={<Star className="h-5 w-5" />} text="No releases match these filters." />
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+      {releases.map((release) => <ExploreReleaseCard key={release.id} release={release} />)}
+    </div>
+  )
+}
+
+function ExploreReleaseCard({ release }: { release: Release }) {
+  return (
+    <div>
+      <Link href={`/releases/${release.id}`} className="group block">
+        <div className="overflow-hidden rounded-[3px] border-2 border-transparent transition group-hover:border-[#00c030]">
+          <CoverArt title={release.title} artworkUrl={release.artworkUrl} className="rounded-none" />
+        </div>
+        <p className="mt-2 truncate text-sm font-bold text-white transition group-hover:text-[#40bcf4]">{release.title}</p>
+      </Link>
+      <p className="mt-1 truncate text-xs text-[#89a]">{release.artistCredits?.[0]?.artist.name || release.artist?.name || 'Unknown artist'}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#678]">
+        {typeof release.averageRating === 'number' ? (
+          <span className="inline-flex items-center gap-1 text-[#f0b429]">
+            <Star className="h-3.5 w-3.5 fill-current" />
+            {formatRatingValue(release.averageRating)}
+          </span>
+        ) : null}
+        <span>{formatCompactCount(release.counts?.logs || 0)} logs</span>
+      </div>
+    </div>
+  )
+}
+
+function MemberRow({ member, currentUserId }: { member: User; currentUserId?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-white/8 py-4">
+      <Link href={`/users/${member.id}`} className="flex min-w-0 items-center gap-3">
+        <UserAvatar user={member} className="h-12 w-12" textClassName="text-sm" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold text-white">{member.displayName || member.username}</p>
+          <p className="truncate text-xs uppercase tracking-[0.16em] text-[#678]">@{member.username}</p>
+          <p className="mt-1 text-xs text-[#89a]">{formatCompactCount(member.counts?.followers || 0)} followers · {formatCompactCount(member.counts?.reviews || 0)} reviews</p>
+        </div>
+      </Link>
+      {currentUserId && currentUserId !== member.id ? (
+        <FollowButton userId={member.id} initialIsFollowing={Boolean(member.isFollowing)} />
+      ) : null}
+    </div>
+  )
+}
+
+function DiaryEntryRow({ entry }: { entry: DiaryEntry }) {
+  return (
+    <article className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-3 border-b border-white/8 py-4 sm:grid-cols-[4rem_minmax(0,1fr)_auto]">
+      <Link href={`/releases/${entry.release.id}`}>
+        <CoverArt title={entry.release.title} artworkUrl={entry.release.artworkUrl} className="rounded-none" />
+      </Link>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.16em] text-[#678]">
+          <span>{formatDate(entry.listenedAt)}</span>
+          {entry.user ? <Link href={`/users/${entry.user.id}`} className="text-[#40bcf4] hover:text-white">{entry.user.displayName || entry.user.username}</Link> : null}
+        </div>
+        <Link href={`/releases/${entry.release.id}`} className="mt-1 block truncate text-lg font-semibold text-white transition hover:text-[#40bcf4]">
+          {entry.release.title}
+        </Link>
+        <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#9ab]">{entry.notes || entry.review?.content || 'Logged in the community diary.'}</p>
+      </div>
+      {entry.rating ? (
+        <span className="hidden items-center gap-1 self-start text-sm font-semibold text-[#f0b429] sm:inline-flex">
+          <Star className="h-3.5 w-3.5 fill-current" />
+          {formatRatingValue(entry.rating.value)}
+        </span>
+      ) : null}
+    </article>
+  )
+}
+
+function EmptyState({ icon, text }: { icon: ReactNode; text: string }) {
+  return (
+    <div className="flex items-center gap-3 border-y border-white/10 py-6 text-sm text-[#89a]">
+      <span className="text-[#678]">{icon}</span>
+      {text}
+    </div>
   )
 }

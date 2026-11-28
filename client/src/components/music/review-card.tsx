@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { Heart, MessageCircle, Send, Trash2 } from 'lucide-react'
+import { Heart, MessageCircle, Send, Star, Trash2 } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import { addReviewComment, deleteReviewComment, toggleReviewLike } from '@/lib/auth-api'
 import { UserAvatar } from '@/components/profile/user-avatar'
-import { formatDate, truncateText } from '@/lib/utils'
+import { formatDate, formatRatingValue } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type { Review } from '@/types'
 
@@ -23,6 +23,7 @@ export function ReviewCard({ review, onReviewChange }: ReviewCardProps) {
   }))
   const [pending, setPending] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [commentValue, setCommentValue] = useState('')
   const [commentPending, setCommentPending] = useState(false)
   const [commentError, setCommentError] = useState<string | null>(null)
@@ -124,14 +125,27 @@ export function ReviewCard({ review, onReviewChange }: ReviewCardProps) {
     }
   }
 
+  const shouldClamp = localReview.content.length > 260
+
   return (
-    <article className="rounded-[1.75rem] border border-[#ff7b54]/14 bg-[radial-gradient(circle_at_top_left,_rgba(255,123,84,0.12),_transparent_28%),linear-gradient(180deg,_rgba(255,255,255,0.08),_rgba(255,255,255,0.04))] p-5 shadow-[0_18px_48px_rgba(0,0,0,0.16)]">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <Link href={`/users/${localReview.user.id}`} className="text-sm font-semibold text-white transition hover:text-[#ffe082]">
-            {localReview.user.displayName || localReview.user.username}
-          </Link>
-          <p className="text-xs uppercase tracking-[0.2em] text-white/45">{formatDate(localReview.createdAt)}</p>
+    <article className="border-b border-white/10 py-5 last:border-b-0">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <UserAvatar user={localReview.user} className="h-10 w-10" textClassName="text-sm" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link href={`/users/${localReview.user.id}`} className="text-sm font-semibold text-white transition hover:text-[#40bcf4]">
+                {localReview.user.displayName || localReview.user.username}
+              </Link>
+              {localReview.rating ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#f0b429]">
+                  <Star className="h-3.5 w-3.5 fill-current" />
+                  {formatRatingValue(localReview.rating.value)}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs uppercase tracking-[0.18em] text-white/38">{formatDate(localReview.createdAt)}</p>
+          </div>
         </div>
         {canLike ? (
           <button
@@ -150,10 +164,31 @@ export function ReviewCard({ review, onReviewChange }: ReviewCardProps) {
           </div>
         )}
       </div>
-      <p className="mt-4 text-sm leading-7 text-white/80">{truncateText(localReview.content, 280)}</p>
-      <Link href={`/releases/${localReview.release.id}`} className="mt-4 inline-flex rounded-full bg-[#111318]/74 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-[#8ecae6] transition hover:text-[#d0effa]">
-        {localReview.release.title}
-      </Link>
+      <p
+        className="mt-4 text-sm leading-7 text-white/78"
+        style={!expanded && shouldClamp ? {
+          display: '-webkit-box',
+          WebkitLineClamp: 3,
+          WebkitBoxOrient: 'vertical',
+          overflow: 'hidden',
+        } : undefined}
+      >
+        {localReview.content}
+      </p>
+      {shouldClamp ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          className="mt-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#8ecae6] transition hover:text-[#d0effa]"
+        >
+          {expanded ? 'Less' : 'More'}
+        </button>
+      ) : null}
+      {localReview.release ? (
+        <Link href={`/releases/${localReview.release.id}`} className="mt-4 inline-flex text-xs font-semibold uppercase tracking-[0.14em] text-white/42 transition hover:text-white">
+          {localReview.release.title}
+        </Link>
+      ) : null}
       <div className="mt-5 border-t border-white/10 pt-4">
         <button
           type="button"
@@ -193,13 +228,13 @@ export function ReviewCard({ review, onReviewChange }: ReviewCardProps) {
                     value={commentValue}
                     onChange={(event) => setCommentValue(event.target.value)}
                     placeholder="Write a comment"
-                    className="h-11 flex-1 rounded-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-white/38 outline-none"
+                    className="h-11 flex-1 rounded border border-white/10 bg-[#14181c] px-4 text-sm text-white placeholder:text-white/38 outline-none focus:border-[#00c030]"
                   />
                   <button
                     type="button"
                     onClick={handleAddComment}
                     disabled={commentPending || commentValue.trim().length < 2}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#f4d35e] px-4 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:opacity-60"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded bg-[#00c030] px-4 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629] disabled:opacity-60"
                   >
                     {commentPending ? <BrandLoader className="h-4 w-auto" /> : <Send className="h-4 w-4" />}
                     Reply

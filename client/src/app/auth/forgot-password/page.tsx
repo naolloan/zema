@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import { Input } from '@/components/ui/input'
 import { requestPasswordReset } from '@/lib/auth-api'
@@ -36,10 +35,10 @@ export default function ForgotPasswordPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-[2rem] border border-white/10 bg-white/[0.04] p-8">
+      <form onSubmit={handleSubmit} className="z-auth-panel space-y-5 p-6 sm:p-8">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#8ecae6]">Password Reset</p>
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white">Reset your password.</h1>
+          <p className="z-kicker text-[#8ecae6]">Password reset</p>
+          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white">Get a reset link.</h1>
           <p className="mt-4 text-white/64">Enter your email address and we&apos;ll send you a reset link.</p>
         </div>
 
@@ -48,7 +47,7 @@ export default function ForgotPasswordPage() {
           placeholder="Email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="h-12 rounded-2xl border-white/10 bg-white/8 text-black placeholder:text-white/36"
+          className="z-input h-12 border-white/10 bg-white/8 text-black placeholder:text-white/36"
           required
         />
 
@@ -67,7 +66,7 @@ export default function ForgotPasswordPage() {
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#f4d35e] px-6 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[#f4d35e] px-6 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
         >
           {loading ? <BrandLoader className="h-4 w-auto" /> : null}
           Send reset link

@@ -19,6 +19,9 @@ router.get('/user/:userId', optionalAuth, listController.getUserLists);
 // Discover public lists
 router.get('/discover', optionalAuth, listController.getDiscoverLists);
 
+// Canonical popular, recent, and network list discovery
+router.get('/popular', optionalAuth, listController.getPopularLists);
+
 // Get list by ID
 router.get('/:id', optionalAuth, listController.getListById);
 

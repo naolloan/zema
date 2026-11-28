@@ -90,6 +90,7 @@ export const releaseDetailInclude: any = {
       reviews: true,
       diaryEntries: true,
       likes: true,
+      listItems: true,
     },
   },
 };
@@ -151,6 +152,13 @@ export const reviewInclude: any = {
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   },
+};
+
+// Public collections use PostgreSQL's lateral-join strategy so nested release,
+// artist, like, and comment data is fetched in one database round trip.
+export const publicReviewQuery = {
+  relationLoadStrategy: 'join' as const,
+  include: reviewInclude,
 };
 
 export const trackReviewInclude: any = {
@@ -249,6 +257,17 @@ export function serializeReleaseSummary(release: any) {
     })),
     averageRating: release.averageRating,
     ratingCount: release.ratingCount,
+    counts:
+      release.counts || release._count
+        ? {
+            ratings: release.counts?.ratings ?? release._count?.ratings ?? 0,
+            reviews: release.counts?.reviews ?? release._count?.reviews ?? 0,
+            logs: release.counts?.logs ?? release._count?.diaryEntries ?? 0,
+            listeners: release.counts?.listeners ?? release._count?.diaryEntries ?? 0,
+            likes: release.counts?.likes ?? release._count?.likes ?? 0,
+            lists: release.counts?.lists ?? release.listsCount ?? release._count?.listItems ?? 0,
+          }
+        : undefined,
   };
 }
 
@@ -285,6 +304,7 @@ export function serializeTrack(track: any) {
       ...credit,
       artist: serializeArtistSummary(credit.artist),
     })),
+    userRating: track.userRating ?? null,
   };
 }
 
@@ -312,7 +332,16 @@ export function serializeReleaseDetail(release: any) {
   return {
     ...summary,
     tracks: (release.tracks ?? []).map(serializeTrack),
-    counts: release._count
+    counts: release.stats
+      ? {
+          ratings: release.stats.totalRatings ?? 0,
+          reviews: release.stats.totalReviews ?? 0,
+          logs: release.stats.totalLogs ?? 0,
+          listeners: release.stats.totalListeners ?? release.stats.totalLogs ?? 0,
+          likes: release.stats.totalLikes ?? 0,
+          lists: release.listsCount ?? release._count?.listItems ?? 0,
+        }
+      : release._count
       ? {
           ratings: release._count.ratings ?? 0,
           reviews: release._count.reviews ?? 0,
@@ -323,6 +352,7 @@ export function serializeReleaseDetail(release: any) {
       : undefined,
     ranking: release.ranking ?? null,
     ratingBreakdown: release.ratingBreakdown ?? undefined,
+    stats: release.stats ?? undefined,
   };
 }
 
@@ -339,7 +369,10 @@ export function serializeListSummary(list: any, isLiked = false) {
     updatedAt: list.updatedAt,
     user: serializeUserSummary(list.user),
     itemsCount: list._count?.items ?? list.itemsCount ?? 0,
-    likesCount: list._count?.likes ?? list.likesCount ?? 0,
+    likesCount: list.likesCount ?? list._count?.likes ?? 0,
+    ...(typeof list.commentsCount === 'number' ? { commentsCount: list.commentsCount } : {}),
+    ...(typeof list.recentActivityBonus === 'number' ? { recentActivityBonus: list.recentActivityBonus } : {}),
+    ...(typeof list.popularityScore === 'number' ? { popularityScore: list.popularityScore } : {}),
     isLiked,
     previewReleases: (list.items ?? [])
       .map((item: any) => item.release)
@@ -361,6 +394,7 @@ export function serializeReview(review: any, isLiked = false) {
     likesCount: review._count?.likes ?? review.likesCount ?? 0,
     isLiked,
     diaryEntryId: review.diaryEntryId ?? null,
+    rating: review.rating ?? null,
     comments: (review.comments ?? []).map(serializeReviewComment),
   };
 }

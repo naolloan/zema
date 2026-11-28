@@ -1,21 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { releaseController } from '../controllers/releaseController';
-import { chartController } from '../controllers/chartController';
+import { chartController, clearChartControllerCaches } from '../controllers/chartController';
 import { artistController } from '../controllers/artistController';
-import { listController } from '../controllers/listController';
+import { clearListControllerCaches, listController } from '../controllers/listController';
 import { searchController } from '../controllers/searchController';
 import { reviewController } from '../controllers/reviewController';
 import { ratingController } from '../controllers/ratingController';
 import { userController } from '../controllers/userController';
 import { diaryController } from '../controllers/diaryController';
-import { prisma } from '../prisma';
+import { prisma, resolveRuntimeDatabaseUrl } from '../prisma';
 import { spotifyService } from '../services/spotifyService';
+import { clearWeightedRatingRankingCache } from '../services/chartRankingService';
+import { clearHomeCache, homeController } from '../controllers/homeController';
+import { activityController } from '../controllers/activityController';
+import { TtlCache } from '../utils/ttlCache';
+import { clearReleaseStatsCache } from '../services/releaseStatsService';
+import {
+  clearReleaseCatalogCache,
+  getReleaseCatalog,
+  parseReleaseCatalogQuery,
+} from '../services/releaseCatalogService';
+import { getRankedLists } from '../services/listRankingService';
 
 type MockResponse = {
   statusCode: number;
   body: any;
+  headers: Record<string, string>;
   status: (code: number) => MockResponse;
+  setHeader: (name: string, value: string) => MockResponse;
   json: (payload: any) => MockResponse;
 };
 
@@ -23,8 +36,13 @@ function createResponse(): MockResponse {
   return {
     statusCode: 200,
     body: undefined,
+    headers: {},
     status(code: number) {
       this.statusCode = code;
+      return this;
+    },
+    setHeader(name: string, value: string) {
+      this.headers[name.toLowerCase()] = String(value);
       return this;
     },
     json(payload: any) {
@@ -146,10 +164,68 @@ function createReviewFixture(overrides: Record<string, any> = {}) {
   };
 }
 
+function createListFixture(overrides: Record<string, any> = {}) {
+  return {
+    id: 'list-1',
+    title: 'After Midnight',
+    description: 'Records for when the city goes quiet.',
+    category: 'MIXED',
+    isPublic: true,
+    createdAt: new Date('2026-08-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-08-02T00:00:00.000Z'),
+    userId: 'user-2',
+    user: {
+      id: 'user-2',
+      username: 'listener',
+      displayName: 'Daily Listener',
+      avatarUrl: null,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    },
+    items: [],
+    _count: { items: 4, likes: 99 },
+    ...overrides,
+  };
+}
+
+function createReleaseStatsRows(overrides: Record<string, any> = {}) {
+  const counts = new Map<number, number>([[4.5, 4], [5, 8]]);
+  return Array.from({ length: 10 }, (_, index) => {
+    const value = (index + 1) / 2;
+    return {
+      value,
+      count: counts.get(value) || 0,
+      totalRatings: 12,
+      averageRating: 4.6,
+      totalLogs: 7,
+      totalListeners: 5,
+      totalReviews: 4,
+      totalLikes: 9,
+      memberRatingsThisWeek: 3,
+      ...overrides,
+    };
+  });
+}
+
 function resetPrismaMocks() {
   const prismaMock = prisma as any;
+  clearChartControllerCaches();
+  clearWeightedRatingRankingCache();
+  clearHomeCache();
+  clearReleaseStatsCache();
+  clearReleaseCatalogCache();
+  clearListControllerCaches();
+  prismaMock.$queryRaw = async () => [{
+    releaseId: null,
+    averageRating: null,
+    ratingCount: null,
+    weightedScore: null,
+    minimumRatings: 3,
+  }];
+  prismaMock.$executeRaw = async () => 0;
   prismaMock.release.findUnique = async () => null;
   prismaMock.rating.aggregate = async () => ({ _avg: { value: null }, _count: { value: 0 } });
+  prismaMock.user.count = async () => 0;
+  prismaMock.user.findMany = async () => [];
   prismaMock.rating.findUnique = async () => null;
   prismaMock.favorite.findUnique = async () => null;
   prismaMock.review.findUnique = async () => null;
@@ -157,12 +233,23 @@ function resetPrismaMocks() {
   prismaMock.review.count = async () => 0;
   prismaMock.reviewLike.findUnique = async () => null;
   prismaMock.reviewLike.findMany = async () => [];
+  prismaMock.releaseLike.findUnique = async () => null;
+  prismaMock.releaseLike.findMany = async () => [];
+  prismaMock.wantToHear.findUnique = async () => null;
+  prismaMock.wantToHear.findMany = async () => [];
   prismaMock.diaryEntry.findMany = async () => [];
   prismaMock.diaryEntry.count = async () => 0;
   prismaMock.rating.groupBy = async () => [];
+  prismaMock.trackRating.groupBy = async () => [];
+  prismaMock.trackRating.findMany = async () => [];
   prismaMock.release.findMany = async () => [];
+  prismaMock.listItem.findMany = async () => [];
   prismaMock.list.findMany = async () => [];
   prismaMock.list.count = async () => 0;
+  prismaMock.listLike.findUnique = async () => null;
+  prismaMock.listLike.findMany = async () => [];
+  prismaMock.listLike.count = async () => 0;
+  prismaMock.listComment.findMany = async () => [];
   prismaMock.artist.findMany = async () => [];
   prismaMock.artist.count = async () => 0;
   prismaMock.track.findMany = async () => [];
@@ -187,8 +274,157 @@ function resetPrismaMocks() {
   });
 }
 
+test('parseReleaseCatalogQuery normalizes every supported catalog filter', () => {
+  const result = parseReleaseCatalogQuery({
+    q: '  midnight  ',
+    genre: 'Hip Hop',
+    decade: '2020s',
+    yearFrom: '2022',
+    ratingMin: '3.5',
+    ratingMax: '5',
+    sort: 'RATING',
+    type: 'album',
+    limit: '40',
+    offset: '80',
+  });
+
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.filters, {
+    query: 'midnight',
+    genre: 'hip hop',
+    yearFrom: 2022,
+    yearTo: 2029,
+    ratingMin: 3.5,
+    ratingMax: 5,
+    sort: 'rating',
+    type: 'ALBUM',
+    limit: 40,
+    offset: 80,
+  });
+});
+
+test('parseReleaseCatalogQuery rejects inverted rating and year ranges', () => {
+  assert.equal(
+    parseReleaseCatalogQuery({ ratingMin: '4.5', ratingMax: '3' }).error,
+    'ratingMin must not be greater than ratingMax',
+  );
+  assert.equal(
+    parseReleaseCatalogQuery({ yearFrom: '2025', yearTo: '2020' }).error,
+    'yearFrom must not be later than yearTo',
+  );
+});
+
+test('getReleases returns a filtered catalog page with rating and liked state', async () => {
+  const prismaMock = prisma as any;
+  let capturedQuery: any = null;
+  prismaMock.$queryRaw = async (query: any) => {
+    capturedQuery = query;
+    return [{
+      items: [{ releaseId: 'release-1', averageRating: 4.25, ratingCount: 16 }],
+      total: 5,
+    }];
+  };
+  prismaMock.release.findMany = async () => [createReleaseFixture()];
+  prismaMock.releaseLike.findMany = async () => [{ releaseId: 'release-1' }];
+
+  const req: any = {
+    query: {
+      genre: 'Hip Hop',
+      decade: '2020s',
+      ratingMin: '4',
+      sort: 'rating',
+      type: 'album',
+      limit: '10',
+      offset: '0',
+    },
+    user: { id: 'user-1' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await releaseController.getReleases(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['cache-control'], 'private, no-store');
+  assert.equal(res.body.data.length, 1);
+  assert.equal(res.body.data[0].id, 'release-1');
+  assert.equal(res.body.data[0].averageRating, 4.25);
+  assert.equal(res.body.data[0].ratingCount, 16);
+  assert.equal(res.body.data[0].isLiked, true);
+  assert.deepEqual(res.body.pagination, { page: 1, limit: 10, total: 5, totalPages: 1 });
+  assert.deepEqual(res.body.filters, {
+    query: null,
+    genre: 'hip hop',
+    yearFrom: 2020,
+    yearTo: 2029,
+    ratingMin: 4,
+    ratingMax: null,
+    sort: 'rating',
+    type: 'ALBUM',
+  });
+  assert.ok(capturedQuery.values.includes('%hip hop%'));
+  assert.ok(capturedQuery.values.includes('ALBUM'));
+  assert.ok(capturedQuery.values.includes(4));
+  assert.ok(capturedQuery.strings.join(' ').includes('LEFT JOIN LATERAL'));
+  assert.ok(capturedQuery.strings.join(' ').includes('ROW_NUMBER() OVER'));
+});
+
+test('getReleaseCatalog coalesces identical in-flight catalog queries', async () => {
+  const prismaMock = prisma as any;
+  let queryCount = 0;
+  prismaMock.$queryRaw = async () => {
+    queryCount += 1;
+    return [{ items: [], total: 0 }];
+  };
+  const filters = {
+    sort: 'name' as const,
+    limit: 24,
+    offset: 0,
+  };
+
+  const [first, second] = await Promise.all([
+    getReleaseCatalog(filters),
+    getReleaseCatalog(filters),
+  ]);
+
+  assert.equal(queryCount, 1);
+  assert.deepEqual(first, { items: [], total: 0 });
+  assert.deepEqual(second, first);
+});
+
 test.beforeEach(() => {
   resetPrismaMocks();
+});
+
+test('resolveRuntimeDatabaseUrl routes Neon application traffic through the pooler', () => {
+  const resolved = resolveRuntimeDatabaseUrl({
+    DATABASE_URL: 'postgresql://user:password@ep-example.us-east-1.aws.neon.tech/neondb?sslmode=require',
+  });
+
+  assert.ok(resolved);
+  const parsed = new URL(resolved);
+  assert.equal(parsed.hostname, 'ep-example-pooler.us-east-1.aws.neon.tech');
+  assert.equal(parsed.searchParams.get('pgbouncer'), 'true');
+  assert.equal(parsed.searchParams.get('sslmode'), 'require');
+});
+
+test('TtlCache coalesces concurrent cache misses', async () => {
+  const cache = new TtlCache<number>();
+  let loads = 0;
+  const loader = async () => {
+    loads += 1;
+    return 42;
+  };
+
+  const [first, second] = await Promise.all([
+    cache.getOrSet('answer', 1_000, loader),
+    cache.getOrSet('answer', 1_000, loader),
+  ]);
+
+  assert.equal(first, 42);
+  assert.equal(second, 42);
+  assert.equal(loads, 1);
 });
 
 test('getReleaseById returns normalized release details with artist and track credits', async () => {
@@ -199,7 +435,19 @@ test('getReleaseById returns normalized release details with artist and track cr
   });
 
   prismaMock.release.findUnique = async () => release;
-  prismaMock.rating.aggregate = async () => ({ _avg: { value: 4.6 }, _count: { value: 12 } });
+  prismaMock.$queryRaw = async (query: any) => {
+    const sql = query.strings?.join('') || '';
+    if (sql.includes('generate_series')) {
+      return createReleaseStatsRows();
+    }
+    return [{
+      releaseId: null,
+      averageRating: null,
+      ratingCount: null,
+      weightedScore: null,
+      minimumRatings: 3,
+    }];
+  };
   prismaMock.rating.findUnique = async () => ({ id: 'rating-1', value: 5 });
   prismaMock.releaseLike.findUnique = async () => ({ id: 'release-like-1' });
 
@@ -220,7 +468,50 @@ test('getReleaseById returns normalized release details with artist and track cr
   assert.equal(res.body.data.ratingCount, 12);
   assert.deepEqual(res.body.data.userRating, { id: 'rating-1', value: 5 });
   assert.equal(res.body.data.isLiked, true);
-  assert.deepEqual(res.body.data.counts, { ratings: 12, reviews: 4, logs: 0, likes: 0, lists: 0 });
+  assert.deepEqual(res.body.data.counts, { ratings: 12, reviews: 4, logs: 7, listeners: 5, likes: 9, lists: 0 });
+  assert.equal(res.body.data.stats.memberRatingsThisWeek, 3);
+  assert.equal(res.body.data.stats.ratingHistogram.length, 10);
+  assert.equal(res.body.data.ratingBreakdown.histogram[9].count, 8);
+});
+
+test('getReleaseStats returns and coalesces the cached aggregate response', async () => {
+  const prismaMock = prisma as any;
+  let aggregateQueries = 0;
+  prismaMock.release.findFirst = async () => ({ id: 'release-1' });
+  prismaMock.$queryRaw = async (query: any) => {
+    const sql = query.strings?.join('') || '';
+    assert.match(sql, /generate_series/);
+    assert.match(sql, /diary_entries/);
+    assert.match(sql, /reviews/);
+    assert.match(sql, /release_likes/);
+    assert.match(sql, /"updatedAt"/);
+    aggregateQueries += 1;
+    return createReleaseStatsRows();
+  };
+
+  const req: any = { params: { id: 'release-1' } };
+  const first = createResponse();
+  const second = createResponse();
+  const firstNext = createNext();
+  const secondNext = createNext();
+
+  await Promise.all([
+    releaseController.getReleaseStats(req, first as any, firstNext.next as any),
+    releaseController.getReleaseStats(req, second as any, secondNext.next as any),
+  ]);
+
+  assert.equal(firstNext.calls.length, 0);
+  assert.equal(secondNext.calls.length, 0);
+  assert.equal(aggregateQueries, 1);
+  assert.equal(first.headers['cache-control'], 'public, max-age=15, stale-while-revalidate=45');
+  assert.deepEqual(first.body.data, second.body.data);
+  assert.equal(first.body.data.totalLogs, 7);
+  assert.equal(first.body.data.totalListeners, 5);
+  assert.equal(first.body.data.totalRatings, 12);
+  assert.equal(first.body.data.averageRating, 4.6);
+  assert.equal(first.body.data.totalReviews, 4);
+  assert.equal(first.body.data.totalLikes, 9);
+  assert.equal(first.body.data.memberRatingsThisWeek, 3);
 });
 
 test('getReviewById returns normalized review payload with liked state', async () => {
@@ -320,9 +611,9 @@ test('createDiaryEntry creates a linked review and returns normalized nested pay
 
 test('getTopReleases returns ranked normalized release summaries with total chart size', async () => {
   const prismaMock = prisma as any;
-  prismaMock.rating.groupBy = async () => [
-    { releaseId: 'release-1', _avg: { value: 4.8 }, _count: { value: 10 } },
-    { releaseId: 'release-2', _avg: { value: 4.7 }, _count: { value: 8 } },
+  prismaMock.$queryRaw = async () => [
+    { releaseId: 'release-1', averageRating: 4.8, ratingCount: 10, weightedScore: 4.2, minimumRatings: 3 },
+    { releaseId: 'release-2', averageRating: 4.7, ratingCount: 8, weightedScore: 4.0462, minimumRatings: 3 },
   ];
   prismaMock.release.findMany = async ({ where }: any) =>
     where.id.in.map((id: string) =>
@@ -346,7 +637,298 @@ test('getTopReleases returns ranked normalized release summaries with total char
   assert.equal(res.body.data.items.length, 1);
   assert.equal(res.body.data.items[0].rank, 1);
   assert.equal(res.body.data.items[0].averageRating, 4.8);
+  assert.equal(res.body.data.minimumRatings, 3);
+  assert.equal(typeof res.body.data.items[0].weightedScore, 'number');
   assert.equal(res.body.data.items[0].release.artistCredits.length, 2);
+});
+
+test('getTopReleases uses an adaptive eligibility floor and Bayesian ranking', async () => {
+  const prismaMock = prisma as any;
+  prismaMock.$queryRaw = async () => [
+    { releaseId: 'release-consensus', averageRating: 4.8, ratingCount: 100, weightedScore: 4.7273, minimumRatings: 10 },
+    { releaseId: 'release-perfect', averageRating: 5, ratingCount: 10, weightedScore: 4.5, minimumRatings: 10 },
+  ];
+  prismaMock.release.findMany = async ({ where }: any) =>
+    where.id.in.map((id: string) => createReleaseFixture({ id, title: id, musicBrainzId: `mb-${id}` }));
+
+  const req: any = { query: { limit: '10', offset: '0' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await chartController.getTopReleases(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.minimumRatings, 10);
+  assert.equal(res.body.data.items[0].release.id, 'release-consensus');
+  assert.equal(res.body.data.items[0].weightedScore, 4.7273);
+});
+
+test('getPopularReleases applies the exact weekly 3/2/4/1 activity weights', async () => {
+  const prismaMock = prisma as any;
+  const recent = new Date(Date.now() - 60 * 60 * 1000);
+  let capturedQuery: any = null;
+  prismaMock.$queryRaw = async (query: any) => {
+    capturedQuery = query;
+    return [
+      {
+        releaseId: 'release-1',
+        popularityScore: 19,
+        logsThisWeek: 2,
+        ratingsThisWeek: 2,
+        reviewsThisWeek: 2,
+        likesThisWeek: 1,
+        activityCount: 7,
+        uniqueUsers: 4,
+        lastActivityAt: recent,
+        total: 2,
+      },
+      {
+        releaseId: 'release-2',
+        popularityScore: 6,
+        logsThisWeek: 0,
+        ratingsThisWeek: 1,
+        reviewsThisWeek: 1,
+        likesThisWeek: 0,
+        activityCount: 2,
+        uniqueUsers: 2,
+        lastActivityAt: recent,
+        total: 2,
+      },
+    ];
+  };
+  prismaMock.rating.groupBy = async () => [
+    { releaseId: 'release-1', _avg: { value: 4.7 }, _count: { value: 4 } },
+    { releaseId: 'release-2', _avg: { value: 4.3 }, _count: { value: 8 } },
+  ];
+  prismaMock.release.findMany = async ({ where }: any) =>
+    where.id.in.map((id: string) => createReleaseFixture({ id, title: id, musicBrainzId: `mb-${id}` }));
+
+  const req: any = { query: { limit: '10', offset: '0' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await chartController.getPopularReleases(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.total, 2);
+  assert.equal(res.body.data.items[0].release.id, 'release-1');
+  assert.equal(res.body.data.items[0].popularityScore, 19);
+  assert.equal(res.body.data.items[0].logsThisWeek, 2);
+  assert.equal(res.body.data.items[0].ratingsThisWeek, 2);
+  assert.equal(res.body.data.items[0].reviewsThisWeek, 2);
+  assert.equal(res.body.data.items[0].likesThisWeek, 1);
+  assert.equal(res.body.data.items[0].activityCount, 7);
+  assert.equal(res.body.data.items[0].uniqueUsers, 4);
+  assert.equal(res.body.data.items[0].ratingCount, 4);
+  const sql = capturedQuery.strings.join('');
+  assert.match(sql, /diary_entries/);
+  assert.match(sql, /ratings/);
+  assert.match(sql, /reviews/);
+  assert.match(sql, /release_likes/);
+  assert.doesNotMatch(sql, /list_items/);
+  assert.doesNotMatch(sql, /want_to_hear/);
+  assert.ok(capturedQuery.values.includes(4));
+  assert.ok(capturedQuery.values.includes(3));
+  assert.ok(capturedQuery.values.includes(2));
+  assert.ok(capturedQuery.values.includes(1));
+});
+
+test('getHome returns the public homepage sections through one lean response', async () => {
+  const prismaMock = prisma as any;
+  const recent = new Date();
+  prismaMock.$queryRaw = async (query: any) => {
+    const sql = query.strings?.join('') || '';
+    if (sql.includes('weekly_activity')) {
+      return [{
+        releaseId: 'release-1',
+        popularityScore: 8,
+        logsThisWeek: 0,
+        ratingsThisWeek: 0,
+        reviewsThisWeek: 2,
+        likesThisWeek: 0,
+        activityCount: 2,
+        uniqueUsers: 1,
+        lastActivityAt: recent,
+        total: 1,
+      }];
+    }
+
+    return [{
+      releaseId: null,
+      averageRating: null,
+      ratingCount: null,
+      weightedScore: null,
+      minimumRatings: 3,
+    }];
+  };
+  prismaMock.release.findMany = async ({ where }: any) =>
+    where.id.in.map((id: string) => createReleaseFixture({ id, _count: { ratings: 4, reviews: 1 } }));
+  prismaMock.rating.groupBy = async () => [
+    { releaseId: 'release-1', _avg: { value: 4.5 }, _count: { value: 4 } },
+  ];
+  prismaMock.review.findMany = async () => [createReviewFixture({ createdAt: recent })];
+
+  const req: any = {};
+  const res = createResponse() as any;
+  res.setHeader = () => res;
+  const { next, calls } = createNext();
+
+  await homeController.getHome(req, res, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.trending.items[0].release.id, 'release-1');
+  assert.equal(res.body.data.recentReviews.length, 1);
+  assert.equal('description' in res.body.data.trending.items[0].release, false);
+  assert.equal(res.body.data.albums.minimumRatings, 3);
+});
+
+test('getDiscoverLists ranks weekly public lists by recent outside engagement', async () => {
+  const prismaMock = prisma as any;
+  const recent = new Date(Date.now() - 60 * 60 * 1000);
+  prismaMock.listLike.findMany = async () => [
+    { listId: 'list-large', userId: 'user-1', createdAt: recent, list: { userId: 'owner-large' } },
+    { listId: 'list-loved', userId: 'user-2', createdAt: recent, list: { userId: 'owner-loved' } },
+    { listId: 'list-small', userId: 'user-3', createdAt: recent, list: { userId: 'owner-small' } },
+  ];
+  prismaMock.listComment.findMany = async () => [
+    { listId: 'list-loved', userId: 'user-4', createdAt: recent, list: { userId: 'owner-loved' } },
+    { listId: 'list-loved', userId: 'owner-loved', createdAt: recent, list: { userId: 'owner-loved' } },
+    { listId: 'list-small', userId: 'user-5', createdAt: recent, list: { userId: 'owner-small' } },
+  ];
+
+  prismaMock.list.findMany = async (args: any) => {
+    if (args.select) {
+      return [
+        { id: 'list-large', title: 'Large but quiet', _count: { items: 50 } },
+        { id: 'list-loved', title: 'Small and discussed', _count: { items: 3 } },
+        { id: 'list-small', title: 'Too short', _count: { items: 2 } },
+      ];
+    }
+
+    return args.where.id.in.map((id: string) => ({
+      id,
+      title: id === 'list-loved' ? 'Small and discussed' : 'Large but quiet',
+      description: null,
+      category: 'MIXED',
+      isPublic: true,
+      createdAt: recent,
+      updatedAt: recent,
+      user: { id: `owner-${id}`, username: `owner-${id}`, displayName: null, avatarUrl: null },
+      items: [],
+      _count: { items: id === 'list-loved' ? 3 : 50, likes: 1 },
+    }));
+  };
+
+  const req: any = { query: { limit: '10', offset: '0', sort: 'weekly' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await listController.getDiscoverLists(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.pagination.total, 2);
+  assert.equal(res.body.data[0].id, 'list-loved');
+  assert.equal(res.body.data[1].id, 'list-large');
+});
+
+test('getPopularLists applies likes + comments times two + recent activity bonus', async () => {
+  const prismaMock = prisma as any;
+  let capturedQuery: any = null;
+  prismaMock.$queryRaw = async (query: any) => {
+    capturedQuery = query;
+    return [{
+      items: [{
+        listId: 'list-1',
+        likesCount: 7,
+        commentsCount: 3,
+        recentActivityBonus: 4,
+        popularityScore: 17,
+      }],
+      total: 3,
+    }];
+  };
+  prismaMock.list.findMany = async () => [createListFixture()];
+  prismaMock.listLike.findMany = async () => [{ listId: 'list-1' }];
+
+  const req: any = {
+    query: { sort: 'popular', limit: '1', offset: '1' },
+    user: { id: 'user-1' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await listController.getPopularLists(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.headers['cache-control'], 'private, no-store');
+  assert.equal(res.body.sort, 'popular');
+  assert.deepEqual(res.body.pagination, { page: 2, limit: 1, total: 3, totalPages: 3 });
+  assert.equal(res.body.data[0].likesCount, 7);
+  assert.equal(res.body.data[0].commentsCount, 3);
+  assert.equal(res.body.data[0].recentActivityBonus, 4);
+  assert.equal(res.body.data[0].popularityScore, 17);
+  assert.equal(res.body.data[0].isLiked, true);
+  const sql = capturedQuery.strings.join('');
+  assert.match(sql, /list_likes/);
+  assert.match(sql, /list_comments/);
+  assert.match(sql, /"commentsCount".*\* 2/s);
+  assert.match(sql, /"recentComments".*\* 2/s);
+  assert.match(sql, /"popularityScore" DESC/);
+  assert.ok(capturedQuery.values.some((value: unknown) => value instanceof Date));
+  assert.ok(capturedQuery.values.includes(1));
+});
+
+test('getRankedLists recent and network modes use chronological and follow-scoped queries', async () => {
+  const prismaMock = prisma as any;
+  const queries: any[] = [];
+  prismaMock.$queryRaw = async (query: any) => {
+    queries.push(query);
+    return [{ items: [], total: 0 }];
+  };
+
+  await getRankedLists('recent', undefined, 12, 0);
+  await getRankedLists('network', 'user-1', 12, 0);
+
+  assert.equal(queries.length, 2);
+  const recentSql = queries[0].strings.join('');
+  const networkSql = queries[1].strings.join('');
+  assert.match(recentSql, /ORDER BY candidates\."createdAt" DESC/);
+  assert.doesNotMatch(recentSql, /user_follows/);
+  assert.match(networkSql, /user_follows/);
+  assert.match(networkSql, /"followerId"/);
+  assert.match(networkSql, /"followingId" = list\."userId"/);
+  assert.ok(queries[1].values.includes('user-1'));
+});
+
+test('getPopularLists requires authentication for Your network', async () => {
+  const req: any = { query: { sort: 'network', limit: '12', offset: '0' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await listController.getPopularLists(req, res as any, next as any);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].statusCode, 401);
+  assert.equal(calls[0].message, 'Sign in to browse lists from your network');
+  assert.equal(res.body, undefined);
+});
+
+test('getRankedLists coalesces identical popular ranking requests', async () => {
+  const prismaMock = prisma as any;
+  let queryCount = 0;
+  prismaMock.$queryRaw = async () => {
+    queryCount += 1;
+    return [{ items: [], total: 0 }];
+  };
+
+  const [first, second] = await Promise.all([
+    getRankedLists('popular', undefined, 12, 0),
+    getRankedLists('popular', undefined, 12, 0),
+  ]);
+
+  assert.equal(queryCount, 1);
+  assert.deepEqual(first, { items: [], total: 0 });
+  assert.deepEqual(second, first);
 });
 
 test('getUserLists enforces public-only filtering for other viewers', async () => {
@@ -579,10 +1161,20 @@ test('getRecentDiaryEntries returns normalized community diary feed', async () =
   const prismaMock = prisma as any;
   prismaMock.diaryEntry.findMany = async () => [{
     id: 'diary-1',
+    userId: 'user-1',
+    releaseId: 'release-1',
     listenedAt: new Date('2024-03-10T00:00:00.000Z'),
     notes: 'Late-night replay',
     release: createReleaseFixture(),
     review: createReviewFixture(),
+  }];
+  prismaMock.rating.findMany = async () => [{
+    id: 'rating-1',
+    value: 4.5,
+    createdAt: new Date('2024-03-10T00:00:00.000Z'),
+    updatedAt: new Date('2024-03-10T00:00:00.000Z'),
+    userId: 'user-1',
+    releaseId: 'release-1',
   }];
   prismaMock.diaryEntry.count = async () => 1;
 
@@ -600,7 +1192,132 @@ test('getRecentDiaryEntries returns normalized community diary feed', async () =
   assert.equal(res.body.data.length, 1);
   assert.equal(res.body.data[0].release.artistCredits[1].artist.name, 'Night Static');
   assert.equal(res.body.data[0].review.diaryEntryId, 'diary-1');
+  assert.equal(res.body.data[0].rating.value, 4.5);
   assert.equal(res.body.pagination.total, 1);
+});
+
+test('getUserDiaryByCursor groups entries by month with rating, review, and a stable cursor', async () => {
+  const prismaMock = prisma as any;
+  let capturedFindMany: any = null;
+  let capturedRatingQuery: any = null;
+  const entries = [
+    {
+      id: 'diary-3',
+      userId: 'user-1',
+      releaseId: 'release-1',
+      listenedAt: new Date('2026-08-20T12:00:00.000Z'),
+      notes: null,
+      release: createReleaseFixture({ id: 'release-1' }),
+      review: {
+        id: 'review-1',
+        content: 'Still opening up on repeat listens.',
+        createdAt: new Date('2026-08-20T12:00:00.000Z'),
+        updatedAt: new Date('2026-08-20T12:00:00.000Z'),
+        diaryEntryId: 'diary-3',
+      },
+    },
+    {
+      id: 'diary-2',
+      userId: 'user-1',
+      releaseId: 'release-2',
+      listenedAt: new Date('2026-08-10T12:00:00.000Z'),
+      notes: 'Headphones after midnight.',
+      release: createReleaseFixture({ id: 'release-2', title: 'After Midnight' }),
+      review: null,
+    },
+    {
+      id: 'diary-1',
+      userId: 'user-1',
+      releaseId: 'release-3',
+      listenedAt: new Date('2026-07-31T12:00:00.000Z'),
+      notes: null,
+      release: createReleaseFixture({ id: 'release-3', title: 'July Static' }),
+      review: null,
+    },
+  ];
+  prismaMock.diaryEntry.findMany = async (args: any) => {
+    capturedFindMany = args;
+    return entries;
+  };
+  prismaMock.rating.findMany = async (args: any) => {
+    capturedRatingQuery = args;
+    return [{
+      id: 'rating-1',
+      value: 5,
+      createdAt: new Date('2026-08-20T12:00:00.000Z'),
+      updatedAt: new Date('2026-08-20T12:00:00.000Z'),
+      userId: 'user-1',
+      releaseId: 'release-1',
+    }];
+  };
+
+  const req: any = { params: { userId: 'user-1' }, query: { limit: '2' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await diaryController.getUserDiaryByCursor(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['cache-control'], 'public, max-age=15, stale-while-revalidate=30');
+  assert.equal(res.body.data.length, 1);
+  assert.equal(res.body.data[0].month, 'August 2026');
+  assert.equal(res.body.data[0].entries.length, 2);
+  assert.equal(res.body.data[0].entries[0].rating.value, 5);
+  assert.equal(res.body.data[0].entries[0].review.id, 'review-1');
+  assert.equal(res.body.data[0].entries[1].rating, null);
+  assert.equal(res.body.pagination.limit, 2);
+  assert.equal(res.body.pagination.hasMore, true);
+  assert.ok(res.body.pagination.nextCursor);
+  assert.deepEqual(capturedFindMany.orderBy, [{ listenedAt: 'desc' }, { id: 'desc' }]);
+  assert.equal(capturedFindMany.take, 3);
+  assert.deepEqual(capturedFindMany.where, { userId: 'user-1' });
+  assert.equal(capturedRatingQuery.where.OR.length, 2);
+
+  const decodedCursor = JSON.parse(
+    Buffer.from(res.body.pagination.nextCursor, 'base64url').toString('utf8'),
+  );
+  assert.deepEqual(decodedCursor, {
+    listenedAt: '2026-08-10T12:00:00.000Z',
+    id: 'diary-2',
+  });
+
+  const nextPage = createResponse();
+  const nextPageNext = createNext();
+  await diaryController.getUserDiaryByCursor(
+    {
+      params: { userId: 'user-1' },
+      query: { limit: '2', cursor: res.body.pagination.nextCursor },
+    } as any,
+    nextPage as any,
+    nextPageNext.next as any,
+  );
+  assert.equal(nextPageNext.calls.length, 0);
+  assert.deepEqual(capturedFindMany.where.AND, [{
+    OR: [
+      { listenedAt: { lt: new Date('2026-08-10T12:00:00.000Z') } },
+      {
+        listenedAt: new Date('2026-08-10T12:00:00.000Z'),
+        id: { lt: 'diary-2' },
+      },
+    ],
+  }]);
+});
+
+test('getUserDiaryByCursor rejects malformed cursors before querying the database', async () => {
+  const req: any = {
+    params: { userId: 'user-1' },
+    query: { cursor: 'not-a-diary-cursor' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await diaryController.getUserDiaryByCursor(req, res as any, next as any);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].statusCode, 400);
+  assert.equal(calls[0].message, 'cursor is invalid');
+  assert.equal(res.body, undefined);
 });
 
 
@@ -636,4 +1353,142 @@ test('getReleaseReviews supports sorting and diary-linked filtering', async () =
   assert.deepEqual(capturedFindMany.where, { releaseId: 'release-1', diaryEntryId: { not: null } });
   assert.deepEqual(capturedCount.where, { releaseId: 'release-1', diaryEntryId: { not: null } });
   assert.deepEqual(capturedFindMany.orderBy, [{ likes: { _count: 'desc' } }, { createdAt: 'desc' }]);
+});
+
+test('getActivityFeed returns a cursor-paginated followed activity page', async () => {
+  const prismaMock = prisma as any;
+  const createdAt = new Date('2024-04-01T12:00:00.000Z');
+  let capturedQuery: any = null;
+
+  prismaMock.$queryRaw = async (query: any) => {
+    capturedQuery = query;
+    return ['activity-3', 'activity-2', 'activity-1'].map((id) => ({
+      id,
+      type: 'RELEASE_LIKE',
+      metadata: null,
+      createdAt,
+      actorId: 'user-2',
+      subjectUserId: null,
+      releaseId: 'release-1',
+      reviewId: null,
+      listId: null,
+      artistId: null,
+    }));
+  };
+  prismaMock.user.findMany = async () => [{
+    id: 'user-2',
+    username: 'listener',
+    displayName: 'Daily Listener',
+    avatarUrl: null,
+    createdAt: new Date('2024-01-01T00:00:00.000Z'),
+  }];
+  prismaMock.release.findMany = async () => [createReleaseFixture()];
+
+  const req: any = {
+    user: { id: 'user-1' },
+    query: { limit: '2', filter: 'likes' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await activityController.getFeed(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['cache-control'], 'private, no-store');
+  assert.equal(res.body.data.length, 2);
+  assert.equal(res.body.data[0].id, 'activity-3');
+  assert.equal(res.body.data[0].actor.username, 'listener');
+  assert.equal(res.body.data[0].release.id, 'release-1');
+  assert.deepEqual(res.body.pagination, {
+    limit: 2,
+    hasMore: true,
+    nextCursor: 'activity-2',
+  });
+  assert.ok(capturedQuery.values.includes('user-1'));
+  assert.ok(capturedQuery.values.includes('RELEASE_LIKE'));
+  assert.ok(capturedQuery.values.includes('REVIEW_LIKE'));
+  assert.ok(capturedQuery.values.includes('LIST_LIKE'));
+  assert.ok(capturedQuery.values.includes(3));
+});
+
+test('getMyNotifications returns unread list-comment notifications with exact pagination totals', async () => {
+  const prismaMock = prisma as any;
+  const createdAt = new Date('2024-04-02T12:00:00.000Z');
+  let capturedQuery: any = null;
+
+  prismaMock.$queryRaw = async (query: any) => {
+    capturedQuery = query;
+    return [{
+      events: [{
+        id: 'list-comment-comment-1',
+        type: 'list_comment',
+        createdAt,
+        actorId: 'user-2',
+        releaseId: null,
+        reviewId: null,
+        listId: 'list-1',
+        unread: true,
+      }],
+      total: 1,
+    }];
+  };
+  prismaMock.user.findMany = async () => [{
+    id: 'user-2',
+    username: 'listener',
+    displayName: 'Daily Listener',
+    avatarUrl: null,
+    createdAt: new Date('2024-01-01T00:00:00.000Z'),
+  }];
+  prismaMock.list.findMany = async () => [{ id: 'list-1', title: 'After Midnight' }];
+
+  const req: any = {
+    user: { id: 'user-1' },
+    query: { limit: '12', offset: '0', filter: 'unread' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await userController.getMyNotifications(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.headers['cache-control'], 'private, no-store');
+  assert.equal(res.body.data.length, 1);
+  assert.equal(res.body.data[0].type, 'list_comment');
+  assert.equal(res.body.data[0].text, 'Daily Listener commented on your list After Midnight');
+  assert.equal(res.body.data[0].targetUrl, '/lists/list-1');
+  assert.equal(res.body.data[0].unread, true);
+  assert.equal(res.body.pagination.total, 1);
+  assert.equal(res.body.pagination.totalPages, 1);
+  assert.match(capturedQuery.strings.join(''), /list_comments/);
+  assert.match(capturedQuery.strings.join(''), /read_state\."id" IS NULL/);
+  assert.ok(capturedQuery.values.includes(12));
+});
+
+test('markNotificationsRead records every current notification source in one statement', async () => {
+  const prismaMock = prisma as any;
+  let capturedQuery: any = null;
+  prismaMock.$executeRaw = async (query: any) => {
+    capturedQuery = query;
+    return 5;
+  };
+
+  const req: any = {
+    user: { id: 'user-1' },
+    body: { state: 'read' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await userController.markNotificationsRead(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.success, true);
+  const sql = capturedQuery.strings.join('');
+  assert.match(sql, /user_follows/);
+  assert.match(sql, /review_likes/);
+  assert.match(sql, /review_comments/);
+  assert.match(sql, /list_likes/);
+  assert.match(sql, /list_comments/);
+  assert.match(sql, /ON CONFLICT/);
 });

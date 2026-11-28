@@ -1,11 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { ReleaseType } from '@prisma/client';
 import { spotifyService } from '../services/spotifyService';
+import { buildWeightedRatingRanking } from '../services/chartRankingService';
 import { musicBrainzService } from '../services/musicBrainzService';
 import { catalogDescriptionService } from '../services/catalogDescriptionService';
 import { createError } from '../middleware/errorHandler';
 import { prisma } from '../prisma';
 import { AuthRequest } from '../middleware/auth';
+import { getReleaseStats } from '../services/releaseStatsService';
+import { getReleaseCatalog, parseReleaseCatalogQuery } from '../services/releaseCatalogService';
 import {
   releaseSummaryInclude,
   releaseDetailInclude,
@@ -43,12 +46,15 @@ function parseRatingValue(value: unknown) {
 class ReleaseController {
   constructor() {
     this.getReleaseById = this.getReleaseById.bind(this);
+    this.getReleaseStats = this.getReleaseStats.bind(this);
     this.getReleaseTracks = this.getReleaseTracks.bind(this);
     this.getReleaseRatings = this.getReleaseRatings.bind(this);
     this.getReleaseLogs = this.getReleaseLogs.bind(this);
     this.getReleaseLists = this.getReleaseLists.bind(this);
     this.getReleaseLikes = this.getReleaseLikes.bind(this);
     this.getReleaseReviews = this.getReleaseReviews.bind(this);
+    this.getReleaseFriends = this.getReleaseFriends.bind(this);
+    this.getSimilarReleases = this.getSimilarReleases.bind(this);
     this.rateRelease = this.rateRelease.bind(this);
     this.updateRating = this.updateRating.bind(this);
     this.deleteRating = this.deleteRating.bind(this);
@@ -57,6 +63,79 @@ class ReleaseController {
     this.addToWantToHear = this.addToWantToHear.bind(this);
     this.removeFromWantToHear = this.removeFromWantToHear.bind(this);
   }
+
+  getReleases = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const parsed = parseReleaseCatalogQuery(req.query as Record<string, unknown>);
+      if (parsed.error) {
+        return next(createError(parsed.error, 400));
+      }
+
+      const catalog = await getReleaseCatalog(parsed.filters);
+      const releaseIds = catalog.items.map((item) => item.releaseId);
+      const releases = releaseIds.length
+        ? await prisma.release.findMany({
+            where: { id: { in: releaseIds } },
+            include: releaseSummaryInclude,
+          })
+        : [];
+      const releaseMap = new Map(releases.map((release) => [release.id, release]));
+      const userId = (req as AuthRequest).user?.id;
+      const likedReleaseIds = userId && releaseIds.length
+        ? new Set(
+            (
+              await prisma.releaseLike.findMany({
+                where: { userId, releaseId: { in: releaseIds } },
+                select: { releaseId: true },
+              })
+            ).map((like) => like.releaseId),
+          )
+        : null;
+
+      const data = catalog.items.flatMap((item) => {
+        const release = releaseMap.get(item.releaseId);
+        if (!release) {
+          return [];
+        }
+
+        return [{
+          ...serializeReleaseSummary({
+            ...release,
+            averageRating: item.averageRating,
+            ratingCount: item.ratingCount,
+          }),
+          isLiked: likedReleaseIds ? likedReleaseIds.has(item.releaseId) : false,
+        }];
+      });
+
+      res.setHeader(
+        'Cache-Control',
+        userId ? 'private, no-store' : 'public, max-age=15, stale-while-revalidate=30',
+      );
+      res.json({
+        success: true,
+        data,
+        pagination: {
+          page: Math.floor(parsed.filters.offset / parsed.filters.limit) + 1,
+          limit: parsed.filters.limit,
+          total: catalog.total,
+          totalPages: Math.ceil(catalog.total / parsed.filters.limit),
+        },
+        filters: {
+          query: parsed.filters.query ?? null,
+          genre: parsed.filters.genre ?? null,
+          yearFrom: parsed.filters.yearFrom ?? null,
+          yearTo: parsed.filters.yearTo ?? null,
+          ratingMin: parsed.filters.ratingMin ?? null,
+          ratingMax: parsed.filters.ratingMax ?? null,
+          sort: parsed.filters.sort,
+          type: parsed.filters.type ?? null,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
 
   searchReleases = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -180,74 +259,68 @@ class ReleaseController {
         release = await prisma.release.findUnique({ where: { id: release.id }, include: releaseDetailInclude });
       }
 
-      const avgRating = await prisma.rating.aggregate({
-        where: { releaseId: release.id },
-        _avg: { value: true },
-        _count: { value: true },
-      });
-      const [ratingBreakdownGroups, ranking] = await Promise.all([
-        prisma.rating.groupBy({
-          by: ['value'],
-          where: { releaseId: release.id },
-          _count: { value: true },
-          orderBy: { value: 'asc' },
-        }),
+      const [
+        stats,
+        ranking,
+        tracksWithRatings,
+        userRating,
+        releaseLike,
+        wantToHear,
+      ] = await Promise.all([
+        getReleaseStats(release.id),
         this.getReleaseRanking(release.id, release.type),
+        this.attachTrackRatings(release.tracks ?? [], userId),
+        userId
+          ? prisma.rating.findUnique({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId: release.id,
+                },
+              },
+              select: {
+                id: true,
+                value: true,
+              },
+            })
+          : Promise.resolve(null),
+        userId
+          ? prisma.releaseLike.findUnique({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId: release.id,
+                },
+              },
+            })
+          : Promise.resolve(null),
+        userId
+          ? prisma.wantToHear.findUnique({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId: release.id,
+                },
+              },
+            })
+          : Promise.resolve(null),
       ]);
-      const tracksWithRatings = await this.attachTrackRatings(release.tracks ?? []);
 
-      let userRating = null;
-      let isLiked = false;
-      let isWantToHear = false;
-      if (userId) {
-        userRating = await prisma.rating.findUnique({
-          where: {
-            userId_releaseId: {
-              userId,
-              releaseId: release.id,
-            },
-          },
-          select: {
-            id: true,
-            value: true,
-          },
-        });
-
-        const releaseLike = await prisma.releaseLike.findUnique({
-          where: {
-            userId_releaseId: {
-              userId,
-              releaseId: release.id,
-            },
-          },
-        });
-        isLiked = Boolean(releaseLike);
-
-        const wantToHear = await prisma.wantToHear.findUnique({
-          where: {
-            userId_releaseId: {
-              userId,
-              releaseId: release.id,
-            },
-          },
-        });
-        isWantToHear = Boolean(wantToHear);
-      }
+      const isLiked = Boolean(releaseLike);
+      const isWantToHear = Boolean(wantToHear);
 
       const serialized = serializeReleaseDetail({
         ...release,
         tracks: tracksWithRatings,
         ranking,
+        stats,
         ratingBreakdown: {
-          average: avgRating._avg.value || 0,
-          total: avgRating._count.value || 0,
-          histogram: ALLOWED_RATING_VALUES.map((value) => ({
-            value,
-            count: ratingBreakdownGroups.find((group) => group.value === value)?._count.value || 0,
-          })),
+          average: stats.averageRating,
+          total: stats.totalRatings,
+          histogram: stats.ratingHistogram,
         },
-        averageRating: avgRating._avg.value || 0,
-        ratingCount: avgRating._count.value || 0,
+        averageRating: stats.averageRating,
+        ratingCount: stats.totalRatings,
       });
 
       res.json({
@@ -264,38 +337,31 @@ class ReleaseController {
     }
   }
 
-  private async getReleaseRanking(releaseId: string, type: ReleaseType) {
-    const ratedReleaseGroups = await prisma.rating.groupBy({
-      by: ['releaseId'],
-      where: {
-        release: { type },
-      },
-      _avg: { value: true },
-      _count: { value: true },
-      having: {
-        value: {
-          _count: {
-            gte: 3,
-          },
+  async getReleaseStats(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const release = await prisma.release.findFirst({
+        where: {
+          OR: [{ id }, { spotifyId: id }],
         },
-      },
-    });
+        select: { id: true },
+      });
 
-    ratedReleaseGroups.sort((a, b) => {
-      const avgDiff = (b._avg.value || 0) - (a._avg.value || 0);
-      if (avgDiff !== 0) {
-        return avgDiff;
+      if (!release) {
+        return next(createError('Release not found', 404));
       }
 
-      const countDiff = b._count.value - a._count.value;
-      if (countDiff !== 0) {
-        return countDiff;
-      }
+      const stats = await getReleaseStats(release.id);
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=45');
+      res.json({ success: true, data: stats });
+    } catch (error) {
+      next(error);
+    }
+  }
 
-      return a.releaseId.localeCompare(b.releaseId);
-    });
-
-    const rankIndex = ratedReleaseGroups.findIndex((group) => group.releaseId === releaseId);
+  private async getReleaseRanking(releaseId: string, type: ReleaseType) {
+    const { rankedGroups } = await buildWeightedRatingRanking(type);
+    const rankIndex = rankedGroups.findIndex((group) => group.releaseId === releaseId);
     if (rankIndex === -1 || rankIndex >= 250) {
       return null;
     }
@@ -309,6 +375,7 @@ class ReleaseController {
   async getReleaseTracks(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
+      const userId = (req as AuthRequest).user?.id;
       let release = await prisma.release.findUnique({
         where: { id },
         include: {
@@ -351,7 +418,7 @@ class ReleaseController {
         }
       }
 
-      const tracksWithRatings = await this.attachTrackRatings(release.tracks ?? []);
+      const tracksWithRatings = await this.attachTrackRatings(release.tracks ?? [], userId);
 
       res.json({ success: true, data: tracksWithRatings.map(serializeTrack) });
     } catch (error) {
@@ -359,19 +426,26 @@ class ReleaseController {
     }
   }
 
-  private async attachTrackRatings(tracks: any[]) {
+  private async attachTrackRatings(tracks: any[], userId?: string) {
     if (!tracks.length) {
       return tracks;
     }
 
-    const ratingGroups = await prisma.trackRating.groupBy({
-      by: ['trackId'],
-      where: {
-        trackId: { in: tracks.map((track) => track.id) },
-      },
-      _avg: { value: true },
-      _count: { value: true },
-    });
+    const trackIds = tracks.map((track) => track.id);
+    const [ratingGroups, userRatings] = await Promise.all([
+      prisma.trackRating.groupBy({
+        by: ['trackId'],
+        where: { trackId: { in: trackIds } },
+        _avg: { value: true },
+        _count: { value: true },
+      }),
+      userId
+        ? prisma.trackRating.findMany({
+            where: { userId, trackId: { in: trackIds } },
+            select: { id: true, trackId: true, value: true },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const ratingMap = new Map(
       ratingGroups.map((group) => [
@@ -385,12 +459,14 @@ class ReleaseController {
         },
       ]),
     );
+    const userRatingMap = new Map(userRatings.map((rating) => [rating.trackId, rating]));
 
     return tracks.map((track) => ({
       ...track,
       averageRating: ratingMap.get(track.id)?.averageRating,
       ratingCount: ratingMap.get(track.id)?.ratingCount,
       counts: ratingMap.get(track.id)?.counts,
+      userRating: userRatingMap.get(track.id) ?? null,
     }));
   }
 
@@ -561,11 +637,117 @@ class ReleaseController {
     }
   }
 
+  async getReleaseFriends(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = (req as AuthRequest).user?.id;
+      if (!userId) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        return res.json({ success: true, data: [] });
+      }
+
+      const { id } = req.params;
+      const release = await prisma.release.findFirst({
+        where: { OR: [{ id }, { spotifyId: id }] },
+        select: { id: true },
+      });
+      if (!release) {
+        return next(createError('Release not found', 404));
+      }
+
+      const entries = await prisma.diaryEntry.findMany({
+        where: {
+          releaseId: release.id,
+          user: { followers: { some: { followerId: userId } } },
+        },
+        select: {
+          listenedAt: true,
+          user: {
+            select: {
+              id: true,
+              username: true,
+              displayName: true,
+              avatarUrl: true,
+              createdAt: true,
+            },
+          },
+        },
+        orderBy: [{ listenedAt: 'desc' }, { id: 'desc' }],
+        take: 40,
+      });
+
+      const seen = new Set<string>();
+      const friends = entries.flatMap((entry) => {
+        if (seen.has(entry.user.id)) return [];
+        seen.add(entry.user.id);
+        return [{ user: serializeUserSummary(entry.user), listenedAt: entry.listenedAt }];
+      }).slice(0, 12);
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ success: true, data: friends });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSimilarReleases(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const requestedLimit = Number.parseInt(String(req.query.limit ?? '6'), 10);
+      const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 12) : 6;
+      const release = await prisma.release.findFirst({
+        where: { OR: [{ id }, { spotifyId: id }] },
+        include: {
+          artist: { select: { id: true, spotifyGenres: true } },
+          artistCredits: {
+            include: { artist: { select: { id: true, spotifyGenres: true } } },
+          },
+        },
+      });
+      if (!release) {
+        return next(createError('Release not found', 404));
+      }
+
+      const genres = Array.from(new Set([
+        ...(release.artist?.spotifyGenres ?? []),
+        ...release.artistCredits.flatMap((credit) => credit.artist.spotifyGenres ?? []),
+      ].map((genre) => genre.trim().toLowerCase()).filter(Boolean)));
+
+      const similarity = genres.length
+        ? {
+            OR: [
+              { artist: { spotifyGenres: { hasSome: genres } } },
+              { artistCredits: { some: { artist: { spotifyGenres: { hasSome: genres } } } } },
+            ],
+          }
+        : {
+            OR: [
+              ...(release.artistId ? [{ artistId: release.artistId }] : []),
+              { type: release.type },
+            ],
+          };
+
+      const releases = await prisma.release.findMany({
+        where: { id: { not: release.id }, ...similarity },
+        include: releaseSummaryInclude,
+        orderBy: [
+          { spotifyPopularity: { sort: 'desc', nulls: 'last' } },
+          { releaseDate: { sort: 'desc', nulls: 'last' } },
+        ],
+        take: limit,
+      });
+
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.json({ success: true, data: releases.map(serializeReleaseSummary) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getReleaseLists(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
       const currentUserId = (req as AuthRequest).user?.id;
-      const { limit = '30', offset = '0' } = req.query;
+      const { limit = '30', offset = '0', sort = 'recent' } = req.query;
 
       let release = await prisma.release.findUnique({ where: { id } });
       if (!release) {
@@ -578,6 +760,7 @@ class ReleaseController {
 
       const parsedLimit = Math.min(parseInt(limit as string, 10), 100);
       const parsedOffset = parseInt(offset as string, 10);
+      const parsedSort = sort === 'popular' ? 'popular' : 'recent';
 
       const whereClause = {
         items: {
@@ -608,7 +791,9 @@ class ReleaseController {
               },
             },
           },
-          orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+          orderBy: parsedSort === 'popular'
+            ? [{ likes: { _count: 'desc' as const } }, { updatedAt: 'desc' as const }]
+            : [{ updatedAt: 'desc' as const }, { createdAt: 'desc' as const }],
           take: parsedLimit,
           skip: parsedOffset,
         }),
@@ -735,6 +920,30 @@ class ReleaseController {
         whereClause.diaryEntryId = null;
       }
 
+      if (parsedSort === 'following') {
+        if (!userId) {
+          res.setHeader('Cache-Control', 'private, no-store');
+          return res.json({
+            success: true,
+            data: [],
+            pagination: {
+              page: Math.floor(parsedOffset / parsedLimit) + 1,
+              limit: parsedLimit,
+              total: 0,
+              totalPages: 0,
+            },
+          });
+        }
+
+        whereClause.user = {
+          followers: {
+            some: {
+              followerId: userId,
+            },
+          },
+        };
+      }
+
       const orderBy =
         parsedSort === 'oldest'
           ? { createdAt: 'asc' as const }
@@ -742,15 +951,19 @@ class ReleaseController {
             ? [{ likes: { _count: 'desc' as const } }, { createdAt: 'desc' as const }]
             : { createdAt: 'desc' as const };
 
-      const reviews = await prisma.review.findMany({
-        where: whereClause,
-        include: reviewInclude,
-        orderBy,
-        take: parsedLimit,
-        skip: parsedOffset,
-      });
+      const [reviews, total] = await Promise.all([
+        prisma.review.findMany({
+          where: whereClause,
+          include: reviewInclude,
+          orderBy,
+          take: parsedLimit,
+          skip: parsedOffset,
+        }),
+        prisma.review.count({ where: whereClause }),
+      ]);
 
       const likedReviewIds = new Set<string>();
+      const ratingByUserId = new Map<string, { id: string; value: number }>();
       if (userId && reviews.length > 0) {
         const likes = await prisma.reviewLike.findMany({
           where: {
@@ -765,10 +978,35 @@ class ReleaseController {
         }
       }
 
-      const total = await prisma.review.count({ where: whereClause });
+      if (reviews.length > 0) {
+        const ratings = await prisma.rating.findMany({
+          where: {
+            releaseId: release.id,
+            userId: { in: reviews.map((review) => review.userId) },
+          },
+          select: {
+            id: true,
+            userId: true,
+            value: true,
+          },
+        });
+
+        for (const rating of ratings) {
+          ratingByUserId.set(rating.userId, { id: rating.id, value: rating.value });
+        }
+      }
+
       res.json({
         success: true,
-        data: reviews.map((review) => serializeReview(review, likedReviewIds.has(review.id))),
+        data: reviews.map((review) => (
+          serializeReview(
+            {
+              ...review,
+              rating: ratingByUserId.get(review.userId) ?? null,
+            },
+            likedReviewIds.has(review.id),
+          )
+        )),
         pagination: {
           page: Math.floor(parsedOffset / parsedLimit) + 1,
           limit: parsedLimit,

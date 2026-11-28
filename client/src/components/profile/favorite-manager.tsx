@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Heart, Mic2, Search, UserRound } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import type { Artist, FavoriteArtist, Profile, Release } from '@/types'
 import {
@@ -21,24 +21,21 @@ interface FavoriteManagerProps {
 
 type FavoriteShelf = 'albums' | 'songs' | 'artists'
 
-const shelfMeta: Record<FavoriteShelf, { label: string; description: string; empty: string; icon: typeof Heart }> = {
+const shelfMeta: Record<FavoriteShelf, { label: string; description: string; empty: string }> = {
   albums: {
     label: 'Favorite Albums',
-    description: 'Pick the four projects that define your long-form taste.',
+    description: 'Choose up to four albums for your profile.',
     empty: 'No favorite albums selected yet.',
-    icon: Heart,
   },
   songs: {
     label: 'Favorite Songs',
-    description: 'Pick the four songs that stay closest to your identity.',
+    description: 'Choose up to four songs for your profile.',
     empty: 'No favorite songs selected yet.',
-    icon: Mic2,
   },
   artists: {
     label: 'Favorite Artists',
-    description: 'Pick the four artists that sit at the center of your world.',
+    description: 'Choose up to four artists for your profile.',
     empty: 'No favorite artists selected yet.',
-    icon: UserRound,
   },
 }
 
@@ -150,12 +147,12 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
   }
 
   return (
-    <div id="curated-favorites" className="space-y-4 rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6">
+    <div id="curated-favorites" className="z-panel space-y-4 p-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#8ecae6]">Curated Favorites</p>
-        <h3 className="mt-2 text-2xl font-semibold text-white">Shape your public taste shelves</h3>
+        <p className="z-kicker text-[#8ecae6]">Favorites</p>
+        <h3 className="mt-2 text-2xl font-semibold text-white">Choose what appears on your profile</h3>
         <p className="mt-3 text-sm leading-7 text-white/62">
-          Likes are now separate from favorites. These shelves are for the releases and artists you want sitting at the center of your profile.
+          Favorites are limited to four per category and stay separate from likes.
         </p>
       </div>
 
@@ -171,15 +168,15 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
               setArtistResults([])
             }}
             className={activeShelf === shelf
-              ? 'rounded-full bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318]'
-              : 'rounded-full border border-white/12 bg-white/[0.04] px-4 py-2 text-sm font-medium text-white/70 transition hover:border-white/18 hover:bg-white/[0.07] hover:text-white'}
+              ? 'rounded-sm bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318]'
+              : 'rounded-sm border border-white/12 bg-white/[0.04] px-4 py-2 text-sm font-medium text-white/70 transition hover:border-white/18 hover:bg-white/[0.07] hover:text-white'}
           >
             {shelfMeta[shelf].label}
           </button>
         ))}
       </div>
 
-      <div className="rounded-[1.35rem] border border-white/10 bg-[#111318]/58 p-4">
+      <div className="z-card p-4">
         <p className="text-sm font-semibold text-white">{currentShelf.label}</p>
         <p className="mt-2 text-sm leading-6 text-white/60">{currentShelf.description}</p>
         <p className="mt-3 text-xs uppercase tracking-[0.18em] text-white/42">{Math.max(0, 4 - currentFavorites.length)} slot(s) open</p>
@@ -190,12 +187,12 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={`Search ${activeShelf} to feature`}
-          className="h-11 flex-1 rounded-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+          className="z-input h-11 flex-1 border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
         />
         <button
           type="submit"
           disabled={searching}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#f4d35e] px-5 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#f4d35e] px-5 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
         >
           {searching ? <BrandLoader className="h-4 w-auto" /> : <Search className="h-4 w-4" />}
           Search
@@ -207,7 +204,7 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
       <div className="space-y-3">
         {activeShelf === 'artists'
           ? (currentFavorites as FavoriteArtist[]).map((favoriteArtist) => (
-              <div key={favoriteArtist.id} className="flex items-center justify-between gap-4 rounded-2xl border border-white/8 bg-[#111318]/70 px-4 py-3">
+              <div key={favoriteArtist.id} className="z-card flex items-center justify-between gap-4 px-4 py-3">
                 <div>
                   <p className="font-medium text-white">{favoriteArtist.artist.name}</p>
                   <p className="text-sm text-white/54">Slot #{favoriteArtist.position}</p>
@@ -216,14 +213,14 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
                   type="button"
                   onClick={() => handleRemoveArtist(favoriteArtist.artist.id)}
                   disabled={loadingId === favoriteArtist.artist.id}
-                  className="rounded-full border border-white/12 px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.06]"
+                  className="rounded-md border border-white/12 px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.06]"
                 >
                   {loadingId === favoriteArtist.artist.id ? 'Working...' : 'Remove'}
                 </button>
               </div>
             ))
           : (currentFavorites as Profile['favoriteAlbums']).map((favorite) => (
-              <div key={favorite.id} className="flex items-center justify-between gap-4 rounded-2xl border border-white/8 bg-[#111318]/70 px-4 py-3">
+              <div key={favorite.id} className="z-card flex items-center justify-between gap-4 px-4 py-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium text-white">{favorite.release.title}</p>
@@ -239,7 +236,7 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
                     type="button"
                     onClick={() => handleRemoveRelease(favorite.release.id)}
                     disabled={loadingId === favorite.release.id}
-                    className="rounded-full border border-white/12 px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.06]"
+                    className="rounded-md border border-white/12 px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.06]"
                   >
                     {loadingId === favorite.release.id ? 'Working...' : 'Remove'}
                   </button>
@@ -247,9 +244,9 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
               </div>
             ))}
         {!currentFavorites.length ? (
-          <div className="rounded-[1.35rem] border border-dashed border-white/10 bg-[#111318]/42 px-4 py-5">
+          <div className="rounded-md border border-dashed border-white/10 bg-[#111318]/42 px-4 py-5">
             <p className="text-sm font-semibold text-white">{currentShelf.label} are still empty</p>
-            <p className="mt-2 text-sm leading-6 text-white/58">{currentShelf.empty} Search below and start pinning the four that best represent you.</p>
+            <p className="mt-2 text-sm leading-6 text-white/58">{currentShelf.empty} Search below to add one.</p>
           </div>
         ) : null}
       </div>
@@ -260,7 +257,7 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
             {artistResults.slice(0, 6).map((artist) => {
               const alreadyAdded = profile.favoriteArtists.some((favoriteArtist) => favoriteArtist.artist.id === artist.id)
               return (
-                <div key={artist.id} className="flex items-center justify-between gap-4 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3">
+                <div key={artist.id} className="z-card flex items-center justify-between gap-4 px-4 py-3">
                   <div>
                     <p className="font-medium text-white">{artist.name}</p>
                     <p className="text-sm text-white/54">{artist.type}</p>
@@ -269,7 +266,7 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
                     type="button"
                     onClick={() => handleAddArtist(artist.id)}
                     disabled={loadingId === artist.id || alreadyAdded}
-                    className={alreadyAdded ? 'rounded-full bg-[#2a9d8f] px-4 py-2 text-sm font-semibold text-white' : 'rounded-full bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]'}
+                    className={alreadyAdded ? 'rounded-md bg-[#2a9d8f] px-4 py-2 text-sm font-semibold text-white' : 'rounded-md bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]'}
                   >
                     {loadingId === artist.id ? <BrandLoader className="h-4 w-auto" /> : alreadyAdded ? 'Added' : 'Add'}
                   </button>
@@ -285,7 +282,7 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
             const alreadyAdded = favoriteSet.some((favorite) => favorite.release.id === release.id)
 
             return (
-              <div key={release.id} className="flex items-center justify-between gap-4 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3">
+              <div key={release.id} className="z-card flex items-center justify-between gap-4 px-4 py-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium text-white">{release.title}</p>
@@ -301,7 +298,7 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
                     type="button"
                     onClick={() => handleAddRelease(release.id)}
                     disabled={loadingId === release.id || alreadyAdded}
-                    className={alreadyAdded ? 'rounded-full bg-[#2a9d8f] px-4 py-2 text-sm font-semibold text-white' : 'rounded-full bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]'}
+                    className={alreadyAdded ? 'rounded-md bg-[#2a9d8f] px-4 py-2 text-sm font-semibold text-white' : 'rounded-md bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]'}
                   >
                     {loadingId === release.id ? <BrandLoader className="h-4 w-auto" /> : alreadyAdded ? 'Added' : 'Add'}
                   </button>
@@ -313,10 +310,10 @@ export function FavoriteManager({ profile, onProfileChange }: FavoriteManagerPro
       ) : null}
 
       {!query.trim() && !releaseResults.length && !artistResults.length ? (
-        <div className="rounded-[1.35rem] border border-dashed border-white/10 bg-[#111318]/42 px-4 py-5">
+        <div className="rounded-md border border-dashed border-white/10 bg-[#111318]/42 px-4 py-5">
           <p className="text-sm font-semibold text-white">Search to feature favorites</p>
           <p className="mt-2 text-sm leading-6 text-white/58">
-            Use search to find the albums, songs, or artists you want anchored on your profile. Likes stay separate, so this space is only for the names you want front and center.
+            Find albums, songs, or artists to add to this section of your profile.
           </p>
         </div>
       ) : null}

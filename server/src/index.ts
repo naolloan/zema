@@ -18,6 +18,10 @@ import { diaryRoutes } from './routes/diary';
 import { listRoutes } from './routes/lists';
 import { chartRoutes } from './routes/charts';
 import { searchRoutes } from './routes/search';
+import { homeRoutes } from './routes/home';
+import { activityRoutes } from './routes/activity';
+import { notificationRoutes } from './routes/notifications';
+import { clearPublicDataCaches } from './services/publicDataCache';
 
 dotenv.config();
 
@@ -71,8 +75,10 @@ const unsafeMethodWriteLimiter = (req: express.Request, res: express.Response, n
 const allowedOrigins = new Set([
   'http://localhost:3000',
   'http://localhost:3001',
+  'http://localhost:3002',
   'http://127.0.0.1:3000',
   'http://127.0.0.1:3001',
+  'http://127.0.0.1:3002',
 ]);
 
 if (process.env.FRONTEND_URL) {
@@ -122,6 +128,17 @@ app.get('/health', (req, res) => {
 });
 
 // API routes
+app.use('/api', (req, res, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    res.once('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 400) {
+        clearPublicDataCaches();
+      }
+    });
+  }
+  next();
+});
+
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/users', unsafeMethodWriteLimiter, userRoutes);
 app.use('/api/artists', artistRoutes);
@@ -133,6 +150,9 @@ app.use('/api/diary', unsafeMethodWriteLimiter, diaryRoutes);
 app.use('/api/lists', unsafeMethodWriteLimiter, listRoutes);
 app.use('/api/charts', chartRoutes);
 app.use('/api/search', searchRoutes);
+app.use('/api/home', homeRoutes);
+app.use('/api/activity', activityRoutes);
+app.use('/api/notifications', unsafeMethodWriteLimiter, notificationRoutes);
 
 // 404 handler
 app.use('*', (req, res) => {

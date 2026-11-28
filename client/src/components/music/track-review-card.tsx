@@ -17,7 +17,7 @@ export function TrackReviewCard({ review, onDelete }: TrackReviewCardProps) {
   const canDelete = user?.id === review.user.id
 
   return (
-    <article className="rounded-[1.75rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.08),rgba(255,255,255,0.04))] p-5 shadow-[0_18px_48px_rgba(0,0,0,0.16)]">
+    <article className="z-card p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <UserAvatar user={review.user} className="h-11 w-11" textClassName="text-sm" />

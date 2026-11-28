@@ -144,34 +144,43 @@ class ArtistController {
       artist = await this.ensureMusicBrainzIdentity(artist);
       artist = await this.ensureSpotifyIdentity(artist);
 
-      if (artist.musicBrainzId) {
-        await this.syncMusicBrainzArtistCatalog(artist.id, artist.musicBrainzId);
-      }
+      const whereClause = this.artistReleaseWhere(artist.id, true);
+      const existingReleaseCount = await prisma.release.count({ where: whereClause });
 
-      if (artist.spotifyId) {
-        await this.syncSpotifyArtistCatalog(artist.id, artist.spotifyId);
+      if (existingReleaseCount === 0) {
+        if (artist.musicBrainzId) {
+          await this.syncMusicBrainzArtistCatalog(artist.id, artist.musicBrainzId);
+        }
+
+        if (artist.spotifyId) {
+          await this.syncSpotifyArtistCatalog(artist.id, artist.spotifyId);
+        }
       }
 
       artist = await this.hydrateSpotifyArtistMetadata(artist);
       artist = await this.hydrateArtistDescription(artist);
 
-      const whereClause = this.artistReleaseWhere(artist.id, true);
-      const releases = await prisma.release.findMany({
-        where: whereClause,
-        include: releaseDetailInclude,
-        orderBy: [{ releaseDate: 'desc' }, { createdAt: 'desc' }],
-        take: 120,
-      });
+      const [releases, releaseCount] = await Promise.all([
+        prisma.release.findMany({
+          relationLoadStrategy: 'join',
+          where: whereClause,
+          include: releaseDetailInclude,
+          orderBy: [{ releaseDate: 'desc' }, { createdAt: 'desc' }],
+          take: 120,
+        }),
+        existingReleaseCount > 0 ? Promise.resolve(existingReleaseCount) : prisma.release.count({ where: whereClause }),
+      ]);
 
       const releasesWithRatings = await this.attachReleaseRatings(releases);
 
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
       res.json({
         success: true,
         data: {
           ...artist,
           spotifyUrl: spotifyService.artistUrl(artist.spotifyId),
           releases: releasesWithRatings.map(serializeReleaseDetail),
-          releaseCount: await prisma.release.count({ where: whereClause }),
+          releaseCount,
         },
       });
     } catch (error) {
@@ -200,26 +209,34 @@ class ArtistController {
       artist = await this.ensureMusicBrainzIdentity(artist);
       artist = await this.ensureSpotifyIdentity(artist);
 
-      if (artist.musicBrainzId) {
-        await this.syncMusicBrainzArtistCatalog(artist.id, artist.musicBrainzId);
-      }
-
-      if (artist.spotifyId) {
-        await this.syncSpotifyArtistCatalog(artist.id, artist.spotifyId);
-      }
-
       const whereClause = this.artistReleaseWhere(artist.id, true);
-      const releases = await prisma.release.findMany({
-        where: whereClause,
-        include: releaseDetailInclude,
-        orderBy: [{ releaseDate: 'desc' }, { createdAt: 'desc' }],
-        take: parsedLimit,
-        skip: parsedOffset,
-      });
+      const existingCount = await prisma.release.count({ where: whereClause });
 
-      const total = await prisma.release.count({ where: whereClause });
+      if (existingCount === 0) {
+        if (artist.musicBrainzId) {
+          await this.syncMusicBrainzArtistCatalog(artist.id, artist.musicBrainzId);
+        }
+
+        if (artist.spotifyId) {
+          await this.syncSpotifyArtistCatalog(artist.id, artist.spotifyId);
+        }
+      }
+
+      const [releases, total] = await Promise.all([
+        prisma.release.findMany({
+          relationLoadStrategy: 'join',
+          where: whereClause,
+          include: releaseDetailInclude,
+          orderBy: [{ releaseDate: 'desc' }, { createdAt: 'desc' }],
+          take: parsedLimit,
+          skip: parsedOffset,
+        }),
+        existingCount > 0 && parsedOffset === 0 ? Promise.resolve(existingCount) : prisma.release.count({ where: whereClause }),
+      ]);
+
       const releasesWithRatings = await this.attachReleaseRatings(releases);
 
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
       res.json({
         success: true,
         data: releasesWithRatings.map(serializeReleaseDetail),

@@ -1,14 +1,20 @@
 import api from '@/lib/api'
 import type {
   AuthSession,
+  ActivityFeedEnvelope,
+  ActivityFilter,
   DiaryEntry,
+  GroupedDiaryEnvelope,
+  HomeDashboardData,
   Favorite,
   FavoriteArtist,
   LikedReleaseItem,
   List,
+  ListDiscoverySort,
   ListComment,
   ListItem,
   PaginatedEnvelope,
+  RankedListEnvelope,
   NotificationItem,
   Profile,
   Rating,
@@ -129,29 +135,45 @@ export async function getMyProfile(): Promise<Profile> {
 }
 
 export async function getMyNotifications(limit = 20): Promise<NotificationItem[]> {
-  const response = await api.get('/users/me/notifications', {
+  const response = await api.get('/notifications', {
     params: { limit },
   })
   return response.data.data as NotificationItem[]
 }
 
 export async function getMyNotificationsPage(limit = 20, offset = 0, filter: 'all' | 'unread' = 'all'): Promise<PaginatedEnvelope<NotificationItem>> {
-  const response = await api.get('/users/me/notifications', {
+  const response = await api.get('/notifications', {
     params: { limit, offset, filter },
   })
   return response.data as PaginatedEnvelope<NotificationItem>
 }
 
+export async function getActivityFeed(filter: ActivityFilter = 'all', limit = 20, cursor?: string | null): Promise<ActivityFeedEnvelope> {
+  const response = await api.get('/activity/feed', {
+    params: {
+      filter,
+      limit,
+      ...(cursor ? { cursor } : {}),
+    },
+  })
+  return response.data as ActivityFeedEnvelope
+}
+
+export async function getHomeDashboard(): Promise<HomeDashboardData> {
+  const response = await api.get('/home/dashboard')
+  return response.data.data as HomeDashboardData
+}
+
 export async function markMyNotificationsRead(): Promise<void> {
-  await api.post('/users/me/notifications/read', { state: 'read' })
+  await api.post('/notifications/read', { state: 'read' })
 }
 
 export async function markMyNotificationsUnread(): Promise<void> {
-  await api.post('/users/me/notifications/read', { state: 'unread' })
+  await api.post('/notifications/read', { state: 'unread' })
 }
 
 export async function markNotificationReadState(notificationId: string, state: 'read' | 'unread'): Promise<void> {
-  await api.post(`/users/me/notifications/${notificationId}/read`, { state })
+  await api.post(`/notifications/${notificationId}/read`, { state })
 }
 
 export async function getUserProfile(userId: string): Promise<Profile> {
@@ -162,6 +184,18 @@ export async function getUserProfile(userId: string): Promise<Profile> {
 export async function searchUsers(query: string, limit = 12, offset = 0): Promise<UserSearchResult> {
   const response = await api.get('/users/search', {
     params: { q: query, limit, offset },
+  })
+  return response.data as UserSearchResult
+}
+
+export async function getMemberDirectory(
+  sort: 'popular' | 'new' | 'network' = 'popular',
+  limit = 18,
+  offset = 0,
+  query?: string,
+): Promise<UserSearchResult> {
+  const response = await api.get('/users/directory', {
+    params: { sort, limit, offset, ...(query ? { q: query } : {}) },
   })
   return response.data as UserSearchResult
 }
@@ -211,6 +245,22 @@ export async function getMyDiary(limit = 20, offset = 0, releaseId?: string): Pr
     params: { limit, offset, releaseId },
   })
   return response.data as PaginatedEnvelope<DiaryEntry>
+}
+
+export async function getUserDiaryByCursor(
+  userId: string,
+  limit = 20,
+  cursor?: string | null,
+  releaseId?: string,
+): Promise<GroupedDiaryEnvelope> {
+  const response = await api.get(`/diary/${userId}`, {
+    params: {
+      limit,
+      ...(cursor ? { cursor } : {}),
+      ...(releaseId ? { releaseId } : {}),
+    },
+  })
+  return response.data as GroupedDiaryEnvelope
 }
 
 export async function getUserDiary(userId: string, limit = 12, offset = 0): Promise<PaginatedEnvelope<DiaryEntry>> {
@@ -326,8 +376,25 @@ export async function createDiaryEntry(payload: {
   return response.data.data as DiaryEntry
 }
 
+export async function updateDiaryEntry(entryId: string, payload: {
+  listenedAt?: string
+  notes?: string | null
+}): Promise<DiaryEntry> {
+  const response = await api.put(`/diary/${entryId}`, payload)
+  return response.data.data as DiaryEntry
+}
+
+export async function deleteDiaryEntry(entryId: string): Promise<void> {
+  await api.delete(`/diary/${entryId}`)
+}
+
 export async function createReview(payload: { releaseId: string; content: string }): Promise<Review> {
   const response = await api.post('/reviews', payload)
+  return response.data.data as Review
+}
+
+export async function getReviewById(reviewId: string): Promise<Review> {
+  const response = await api.get(`/reviews/${reviewId}`)
   return response.data.data as Review
 }
 
@@ -369,6 +436,17 @@ export async function getDiscoverLists(sort: 'weekly' | 'recent' | 'liked' = 'we
     params: { sort, limit, offset },
   })
   return response.data as PaginatedEnvelope<List>
+}
+
+export async function getRankedLists(
+  sort: ListDiscoverySort = 'popular',
+  limit = 12,
+  offset = 0,
+): Promise<RankedListEnvelope> {
+  const response = await api.get('/lists/popular', {
+    params: { sort, limit, offset },
+  })
+  return response.data as RankedListEnvelope
 }
 
 export async function likeList(listId: string): Promise<{ isLiked: boolean; likesCount: number }> {

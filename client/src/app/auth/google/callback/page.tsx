@@ -40,10 +40,10 @@ export default function GoogleCallbackPage() {
   if (error) {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-3xl items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-        <div className="w-full rounded-[2rem] border border-white/10 bg-white/[0.04] p-8 text-center">
+        <div className="z-auth-panel w-full p-8 text-center">
           <h1 className="text-3xl font-semibold text-white">Google sign-in couldn&apos;t finish</h1>
           <p className="mt-4 text-white/68">{error}</p>
-          <Link href="/auth/login" className="mt-6 inline-flex rounded-full bg-[#f4d35e] px-5 py-3 text-sm font-semibold text-[#111318]">
+          <Link href="/auth/login" className="mt-6 inline-flex rounded-md bg-[#f4d35e] px-5 py-3 text-sm font-semibold text-[#111318]">
             Back to sign in
           </Link>
         </div>
@@ -53,7 +53,7 @@ export default function GoogleCallbackPage() {
 
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-3xl items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-      <div className="w-full rounded-[2rem] border border-white/10 bg-white/[0.04] p-8 text-center">
+      <div className="z-auth-panel w-full p-8 text-center">
         <BrandLoader className="mx-auto h-12 w-auto" />
         <h1 className="mt-6 text-3xl font-semibold text-white">Signing you in with Google…</h1>
       </div>

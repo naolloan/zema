@@ -293,7 +293,7 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
                   type="button"
                   onClick={handleWantToHearToggle}
                   disabled={wantToHearLoading || loggedLoading || localRelease.isLogged}
-                  className={localRelease.isLogged ? 'inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#f4d35e]/24 bg-[#f4d35e]/10 px-4 py-2 text-sm font-semibold text-[#f8e7a2]' : localRelease.isWantToHear ? 'inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#8ecae6] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#a8def2]' : 'inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]'}
+                  className={localRelease.isLogged ? 'inline-flex w-full items-center justify-center gap-2 rounded border border-[#00c030]/24 bg-[#00c030]/10 px-4 py-2 text-sm font-semibold text-[#c8ffd6]' : localRelease.isWantToHear ? 'inline-flex w-full items-center justify-center gap-2 rounded bg-[#8ecae6] px-4 py-2 text-sm font-semibold text-[#14181c] transition hover:bg-[#a8def2]' : 'inline-flex w-full items-center justify-center gap-2 rounded border border-white/12 bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]'}
                 >
                   {wantToHearLoading || loggedLoading ? <BrandLoader className="h-4 w-auto" /> : <BookmarkPlus className="h-4 w-4" />}
                   {localRelease.isLogged ? 'Already Logged' : localRelease.isWantToHear ? 'Remove Want To Hear' : 'Add To Want To Hear'}
@@ -316,7 +316,7 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
                     </div>
                   ) : lists.length ? (
                     <div className="space-y-3">
-                      <select value={selectedListId} onChange={(event) => setSelectedListId(event.target.value)} className="h-10 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black outline-none">
+                      <select value={selectedListId} onChange={(event) => setSelectedListId(event.target.value)} className="h-10 w-full rounded border border-white/10 bg-[#14181c] px-4 text-sm text-white outline-none focus:border-[#00c030]">
                         {lists.map((list) => (
                           <option key={list.id} value={list.id}>{list.title}</option>
                         ))}
@@ -325,7 +325,7 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
                         type="button"
                         onClick={handleAddToList}
                         disabled={!selectedListId || listSaving}
-                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#8ecae6] px-4 text-sm font-semibold text-[#111318] transition hover:bg-[#a8def2] disabled:cursor-not-allowed disabled:opacity-70"
+                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded bg-[#8ecae6] px-4 text-sm font-semibold text-[#14181c] transition hover:bg-[#a8def2] disabled:cursor-not-allowed disabled:opacity-70"
                       >
                         {listSaving ? <BrandLoader className="h-4 w-auto" /> : <Plus className="h-4 w-4" />}
                         Add To Selected List
@@ -334,7 +334,7 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
                   ) : (
                     <div className="space-y-3">
                       <p className="text-sm text-white/60">No lists yet.</p>
-                      <Link href="/profile" className="inline-flex w-full items-center justify-center rounded-full bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]">
+                      <Link href="/profile" className="inline-flex w-full items-center justify-center rounded bg-[#00c030] px-4 py-2 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629]">
                         Create a list
                       </Link>
                     </div>
@@ -344,7 +344,7 @@ export function ReleaseQuickMenu({ release, onReleaseChange, buttonClassName, pa
             ) : (
               <div className="space-y-3 rounded-[1.2rem] border border-white/10 bg-white/[0.03] p-3">
                 <p className="text-sm text-white/60">Sign in to like this release or save it to your lists.</p>
-                <Link href="/auth/login" className="inline-flex w-full items-center justify-center rounded-full bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]">
+                <Link href="/auth/login" className="inline-flex w-full items-center justify-center rounded bg-[#00c030] px-4 py-2 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629]">
                   Sign In
                 </Link>
               </div>

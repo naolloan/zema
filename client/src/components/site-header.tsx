@@ -2,35 +2,36 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, ChevronDown, LogOut, Menu, Search, Sparkles, UserCircle2, X } from 'lucide-react'
+import { Bell, ChevronDown, LogOut, Menu, Plus, Search, UserCircle2, X } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { BrandMark, BrandWordmark } from '@/components/brand/brand-logo'
 import { UserAvatar } from '@/components/profile/user-avatar'
+import { LogModal } from '@/components/music/log-modal'
 import { getMyNotificationsPage, logoutUser } from '@/lib/auth-api'
 import { subscribeToNotificationCount } from '@/lib/notification-events'
 import { useAuthStore } from '@/store/auth-store'
 import type { NotificationItem } from '@/types'
 
 const publicNavItems = [
-  { href: '/explore', label: 'Explore' },
-  { href: '/releases', label: 'Releases' },
-  { href: '/reviews', label: 'Reviews' },
-  { href: '/activity', label: 'Activity' },
-  { href: '/lists', label: 'Lists' },
-  { href: '/auth/login', label: 'Sign In' },
+  { href: '/releases', label: 'RELEASES' },
+  { href: '/lists', label: 'LISTS' },
+  { href: '/members', label: 'MEMBERS' },
+  { href: '/explore', label: 'JOURNAL' },
 ]
 
 const privateNavItems = [
-  { href: '/explore', label: 'Explore' },
-  { href: '/releases', label: 'Releases' },
-  { href: '/reviews', label: 'Reviews' },
-  { href: '/activity', label: 'Activity' },
-  { href: '/lists', label: 'Lists' },
+  { href: '/releases', label: 'RELEASES' },
+  { href: '/lists', label: 'LISTS' },
+  { href: '/members', label: 'MEMBERS' },
+  { href: '/explore', label: 'JOURNAL' },
 ]
 
 export function SiteHeader() {
   const pathname = usePathname()
   const router = useRouter()
+  const isHomePage = pathname === '/'
+  // Catalog pages (popular reviews, etc.) use Letterboxd-style non-sticky transparent header
+  const isCatalogPage = pathname.startsWith('/reviews/popular')
   const notificationMenuRef = useRef<HTMLDivElement | null>(null)
   const accountMenuRef = useRef<HTMLDivElement | null>(null)
   const mobileNavRef = useRef<HTMLDivElement | null>(null)
@@ -39,6 +40,8 @@ export function SiteHeader() {
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false)
   const [notificationCount, setNotificationCount] = useState(0)
   const [notificationPreview, setNotificationPreview] = useState<NotificationItem[]>([])
+  const [logModalOpen, setLogModalOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const { user, hydrated, hydrate, clearSession } = useAuthStore((state) => ({
     user: state.user,
     hydrated: state.hydrated,
@@ -127,15 +130,32 @@ export function SiteHeader() {
     }
   }
 
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (searchQuery.trim()) {
+      router.push(`/explore?q=${encodeURIComponent(searchQuery.trim())}`)
+    }
+  }
+
+  const headerBgClass = isHomePage
+    ? 'group/header absolute left-0 right-0 top-0 z-50 bg-transparent transition-colors duration-150'
+    : isCatalogPage
+      ? 'group/header relative z-10 bg-transparent'
+      : 'group/header sticky top-0 z-50 border-b border-white/10 bg-[#14181c]/96 shadow-[0_1px_0_rgba(255,255,255,0.03)] backdrop-blur-md transition-colors'
+
+  const headerInnerClass = isHomePage
+    ? 'mx-auto flex h-[72px] max-w-[950px] items-center justify-between px-4 transition-colors duration-150 hover:bg-[#14181c]/34 sm:px-6'
+    : 'mx-auto flex h-[72px] max-w-[950px] items-center justify-between px-4 sm:px-6'
+
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-[linear-gradient(180deg,rgba(12,14,19,0.92),rgba(12,14,19,0.72))] backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2.5 text-white">
-          <BrandMark className="h-[3.85rem] w-[5.3rem] shrink-0" />
-          <BrandWordmark className="text-[1.72rem] font-bold tracking-[0.12em] text-white sm:text-[1.95rem]" />
+    <header className={headerBgClass}>
+      <div className={headerInnerClass}>
+        <Link href="/" className="group flex items-center gap-2.5 text-white">
+          <BrandMark className="h-[26px] w-[45px] shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)] transition group-hover:opacity-90" />
+          <BrandWordmark className="text-[27px] font-black leading-none tracking-[-0.055em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]" />
         </Link>
 
-        <nav className="hidden items-center gap-3 md:flex">
+        <nav className={user ? 'hidden items-center gap-[16px] lg:flex' : 'hidden'}>
           {navItems.map((item) => {
             const active = item.href === '/'
               ? pathname === item.href
@@ -144,11 +164,11 @@ export function SiteHeader() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={
-                  active
-                    ? 'rounded-full border border-[#f4d35e]/24 bg-[#f4d35e]/12 px-4 py-2 text-sm font-medium text-white'
-                    : 'rounded-full px-4 py-2 text-sm font-medium text-white/72 transition hover:bg-white/[0.06] hover:text-white'
-                }
+              className={
+                active
+                  ? 'text-[13px] font-bold uppercase leading-none tracking-[1px] text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)]'
+                  : 'text-[13px] font-bold uppercase leading-none tracking-[1px] text-[#99aabb] drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition hover:text-white'
+              }
               >
                 {item.label}
               </Link>
@@ -156,14 +176,32 @@ export function SiteHeader() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            href="/explore"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#8ecae6]/18 bg-[#8ecae6]/10 text-sm font-medium text-white transition hover:border-[#8ecae6]/30 hover:bg-[#8ecae6]/16 sm:h-auto sm:w-auto sm:gap-2 sm:px-4 sm:py-2"
-          >
-            <Search className="h-4 w-4 text-[#8ecae6]" />
-            <span className="hidden sm:inline">Search</span>
-          </Link>
+        <div className="flex items-center gap-3">
+          {user ? (
+            <button
+              type="button"
+              onClick={() => setLogModalOpen(true)}
+              className="inline-flex h-7 items-center justify-center gap-1.5 rounded bg-[#00c030] px-3 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629]"
+            >
+              <Plus className="h-4 w-4 stroke-[3]" />
+              <span>LOG</span>
+            </button>
+          ) : null}
+
+          {user ? (
+          <form onSubmit={handleSearchSubmit} className="relative hidden sm:block">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search"
+              className="h-[28px] w-[155px] rounded-full border border-white/10 bg-[#2c3440] pl-3 pr-8 text-[13px] text-white placeholder:text-[#9ab] outline-none shadow-[inset_0_1px_1px_rgba(0,0,0,0.35)] transition-colors focus:border-white/28 focus:bg-[#36424e]"
+            />
+            <button type="submit" className="absolute right-2.5 top-1.5 text-[#9ab] hover:text-white">
+              <Search className="h-4 w-4" />
+            </button>
+          </form>
+          ) : null}
 
           {!hydrated ? null : user ? (
             <>
@@ -171,11 +209,11 @@ export function SiteHeader() {
                 <button
                   type="button"
                   onClick={() => setNotificationMenuOpen((current) => !current)}
-                  className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:border-white/20 hover:bg-white/[0.08]"
+                  className="relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:border-white/20 hover:bg-white/[0.08]"
                 >
                   <Bell className="h-4 w-4" />
                   {notificationCount ? (
-                    <span className="absolute -right-1 -top-1 inline-flex min-h-[1.2rem] min-w-[1.2rem] items-center justify-center rounded-full bg-[#f4d35e] px-1 text-[10px] font-bold text-[#111318]">
+                    <span className="absolute -right-1 -top-1 inline-flex min-h-[1.2rem] min-w-[1.2rem] items-center justify-center rounded-full bg-[#ff8000] px-1 text-[10px] font-bold text-[#14181c]">
                       {notificationCount > 9 ? '9+' : notificationCount}
                     </span>
                   ) : null}
@@ -208,7 +246,7 @@ export function SiteHeader() {
                             <UserAvatar user={item.user} className="h-10 w-10 shrink-0" textClassName="text-[11px]" />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-start gap-2">
-                                {item.unread ? <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#f4d35e]" /> : <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-white/12" />}
+                                {item.unread ? <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#ff8000]" /> : <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-white/12" />}
                                 <p className="text-sm leading-6 text-white/78">{item.text}</p>
                               </div>
                             </div>
@@ -226,9 +264,9 @@ export function SiteHeader() {
                 <button
                   type="button"
                   onClick={() => setMenuOpen((current) => !current)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3 py-2 text-sm font-medium text-white transition hover:border-white/20 hover:bg-white/[0.08]"
+                  className="inline-flex h-8 items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-2 text-sm font-medium text-white transition hover:border-white/20 hover:bg-white/[0.08]"
                 >
-                  {user.avatarUrl ? <UserAvatar user={user} className="h-8 w-8" textClassName="text-[11px]" /> : <UserCircle2 className="h-5 w-5" />}
+                  {user.avatarUrl ? <UserAvatar user={user} className="h-6 w-6" textClassName="text-[10px]" /> : <UserCircle2 className="h-5 w-5" />}
                   <span className="hidden sm:inline">{user.displayName || user.username}</span>
                   <ChevronDown className={`h-4 w-4 text-white/60 transition ${menuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -267,11 +305,11 @@ export function SiteHeader() {
                 ) : null}
               </div>
 
-              <div ref={mobileNavRef} className="relative md:hidden">
+              <div ref={mobileNavRef} className="relative lg:hidden">
                 <button
                   type="button"
                   onClick={() => setMobileNavOpen((current) => !current)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:border-white/20 hover:bg-white/[0.08]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:border-white/20 hover:bg-white/[0.08]"
                   aria-expanded={mobileNavOpen}
                   aria-label="Open navigation menu"
                 >
@@ -292,7 +330,7 @@ export function SiteHeader() {
                             key={item.href}
                             href={item.href}
                             onClick={() => setMobileNavOpen(false)}
-                            className={active ? 'block rounded-xl bg-[#f4d35e]/12 px-3 py-2 text-sm font-medium text-white' : 'block rounded-xl px-3 py-2 text-sm font-medium text-white/78 transition hover:bg-white/[0.06] hover:text-white'}
+                            className={active ? 'block rounded bg-[#00c030]/12 px-3 py-2 text-sm font-medium text-white' : 'block rounded px-3 py-2 text-sm font-medium text-white/78 transition hover:bg-white/[0.06] hover:text-white'}
                           >
                             {item.label}
                           </Link>
@@ -305,56 +343,89 @@ export function SiteHeader() {
             </>
           ) : (
             <>
-              <Link
-                href="/auth/register"
-                className="inline-flex items-center gap-2 rounded-full bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]"
-              >
-                <Sparkles className="h-4 w-4" />
-                <span className="hidden sm:inline">Start Logging</span>
-                <span className="sm:hidden">Join</span>
-              </Link>
-
-              <div ref={mobileNavRef} className="relative md:hidden">
-                <button
-                  type="button"
-                  onClick={() => setMobileNavOpen((current) => !current)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:border-white/20 hover:bg-white/[0.08]"
-                  aria-expanded={mobileNavOpen}
-                  aria-label="Open navigation menu"
-                >
-                  {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-                </button>
-
-                {mobileNavOpen ? (
-                  <div className="absolute right-0 top-[calc(100%+0.75rem)] z-50 w-72 rounded-[1.25rem] border border-white/10 bg-[#101720]/96 p-2 shadow-[0_22px_60px_rgba(0,0,0,0.3)] backdrop-blur">
-                    <div className="border-b border-white/8 px-3 py-3">
-                      <p className="text-sm font-semibold text-white">Navigate</p>
-                      <p className="mt-1 text-xs text-white/45">Explore Zeማa from mobile view.</p>
-                    </div>
-                    <div className="py-2">
-                      {publicNavItems.map((item) => {
-                        const active = item.href === '/'
-                          ? pathname === item.href
-                          : pathname === item.href || pathname.startsWith(`${item.href}/`)
-                        return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={() => setMobileNavOpen(false)}
-                            className={active ? 'block rounded-xl bg-[#f4d35e]/12 px-3 py-2 text-sm font-medium text-white' : 'block rounded-xl px-3 py-2 text-sm font-medium text-white/78 transition hover:bg-white/[0.06] hover:text-white'}
-                          >
-                            {item.label}
-                          </Link>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ) : null}
+              <div className="hidden items-center gap-[15px] lg:flex">
+                <Link href="/auth/login" className="text-[13px] font-bold uppercase leading-none tracking-[1px] text-[#99aabb] drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition hover:text-white">
+                  Sign in
+                </Link>
+                <Link href="/auth/register" className="text-[13px] font-bold uppercase leading-none tracking-[1px] text-[#99aabb] drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition hover:text-white">
+                  Create account
+                </Link>
+                {publicNavItems.map((item) => {
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`)
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={active
+                        ? 'text-[13px] font-bold uppercase leading-none tracking-[1px] text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)]'
+                        : 'text-[13px] font-bold uppercase leading-none tracking-[1px] text-[#99aabb] drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition hover:text-white'}
+                    >
+                      {item.label}
+                    </Link>
+                  )
+                })}
+                <form onSubmit={handleSearchSubmit} className="relative">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Search"
+                    className="h-[28px] w-[155px] rounded-full border border-white/10 bg-[#2c3440] pl-3 pr-8 text-[13px] text-white placeholder:text-[#9ab] outline-none shadow-[inset_0_1px_1px_rgba(0,0,0,0.35)] transition-colors focus:border-white/35 focus:bg-white focus:text-[#2c3440] focus:placeholder:text-[#789]"
+                  />
+                  <button type="submit" className="absolute right-2.5 top-1.5 text-[#9ab] transition-colors hover:text-white">
+                    <Search className="h-4 w-4" />
+                  </button>
+                </form>
               </div>
+
+              <div ref={mobileNavRef} className="relative lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen((current) => !current)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:border-white/20 hover:bg-white/[0.08]"
+                aria-expanded={mobileNavOpen}
+                aria-label="Open navigation menu"
+              >
+                {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
+
+              {mobileNavOpen ? (
+                <div className="absolute right-0 top-[calc(100%+0.75rem)] z-50 w-72 rounded border border-white/10 bg-[#101720]/96 p-2 shadow-[0_22px_60px_rgba(0,0,0,0.3)] backdrop-blur">
+                  <div className="border-b border-white/8 px-3 py-3">
+                    <p className="text-sm font-semibold text-white">Navigate</p>
+                    <p className="mt-1 text-xs text-white/45">Explore Zeማa from mobile view.</p>
+                  </div>
+                  <div className="py-2">
+                    {publicNavItems.map((item) => {
+                      const active = item.href === '/'
+                        ? pathname === item.href
+                        : pathname === item.href || pathname.startsWith(`${item.href}/`)
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMobileNavOpen(false)}
+                          className={active ? 'block rounded bg-[#00c030]/12 px-3 py-2 text-sm font-medium text-white' : 'block rounded px-3 py-2 text-sm font-medium text-white/78 transition hover:bg-white/[0.06] hover:text-white'}
+                        >
+                          {item.label}
+                        </Link>
+                      )
+                    })}
+                    <Link href="/auth/login" onClick={() => setMobileNavOpen(false)} className="mt-2 block rounded px-3 py-2 text-sm font-medium text-white/78 transition hover:bg-white/[0.06] hover:text-white">
+                      Sign in
+                    </Link>
+                    <Link href="/auth/register" onClick={() => setMobileNavOpen(false)} className="mt-1 block rounded bg-[#00c030] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#00a629]">
+                      Create account
+                    </Link>
+                  </div>
+                </div>
+              ) : null}
+            </div>
             </>
           )}
         </div>
       </div>
+      <LogModal isOpen={logModalOpen} onClose={() => setLogModalOpen(false)} />
     </header>
   )
 }

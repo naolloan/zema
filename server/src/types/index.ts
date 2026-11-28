@@ -58,6 +58,19 @@ export interface ReleaseResponse {
   createdAt: Date;
   averageRating?: number;
   ratingCount?: number;
+  stats?: {
+    totalLogs: number;
+    totalListeners: number;
+    totalRatings: number;
+    averageRating: number;
+    ratingHistogram: Array<{
+      value: number;
+      count: number;
+    }>;
+    totalReviews: number;
+    totalLikes: number;
+    memberRatingsThisWeek: number;
+  };
   isLiked?: boolean;
 }
 
@@ -166,6 +179,12 @@ export interface DiaryEntryResponse {
   user: UserResponse;
   release: ReleaseResponse;
   review?: ReviewResponse | null;
+  rating?: {
+    id: string;
+    value: number;
+    createdAt: Date;
+    updatedAt: Date;
+  } | null;
 }
 
 export interface UpdateFavoritesInput {
@@ -223,6 +242,9 @@ export interface ListResponse {
   user: UserResponse;
   itemsCount: number;
   likesCount?: number;
+  commentsCount?: number;
+  recentActivityBonus?: number;
+  popularityScore?: number;
   isLiked?: boolean;
   items?: ListItemResponse[];
 }
@@ -265,9 +287,14 @@ export interface ChartResponse {
     rank: number;
     averageRating: number;
     ratingCount: number;
+    weightedScore?: number;
+    trendingScore?: number;
+    activityCount?: number;
+    uniqueUsers?: number;
   }>;
   total: number;
   type: string;
+  minimumRatings?: number;
 }
 
 export interface ApiResponse<T = any> {

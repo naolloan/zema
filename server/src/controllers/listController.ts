@@ -3,6 +3,20 @@ import { createError } from '../middleware/errorHandler';
 import { prisma } from '../prisma';
 import { listPreviewInclude, releaseSummaryInclude, serializeListComment, serializeListSummary, serializeReleaseSummary } from '../utils/serializers';
 import { AuthRequest } from '../middleware/auth';
+import { TtlCache } from '../utils/ttlCache';
+import { clearListRankingCache, getRankedLists, ListDiscoverySort } from '../services/listRankingService';
+
+const WEEKLY_LIST_HALF_LIFE_MS = 72 * 60 * 60 * 1000;
+const WEEKLY_LIST_EVENT_LIMIT = 5_000;
+const WEEKLY_LIST_MINIMUM_ITEMS = 3;
+const DISCOVER_LIST_CACHE_TTL_MS = 45 * 1000;
+
+const discoverListCache = new TtlCache<{ lists: any[]; total: number }>(32);
+
+export function clearListControllerCaches() {
+  discoverListCache.clear();
+  clearListRankingCache();
+}
 
 
 class ListController {
@@ -12,6 +26,7 @@ class ListController {
     this.deleteList = this.deleteList.bind(this);
     this.getListById = this.getListById.bind(this);
     this.getDiscoverLists = this.getDiscoverLists.bind(this);
+    this.getPopularLists = this.getPopularLists.bind(this);
     this.getUserLists = this.getUserLists.bind(this);
     this.likeList = this.likeList.bind(this);
     this.unlikeList = this.unlikeList.bind(this);
@@ -135,6 +150,7 @@ class ListController {
 
       const list = await prisma.list.findUnique({
         where: { id },
+        relationLoadStrategy: 'join',
         include: {
           user: {
             select: {
@@ -225,16 +241,19 @@ class ListController {
         ...(currentUserId !== userId ? { isPublic: true } : {}),
       };
 
-      const lists = await prisma.list.findMany({
-        where: whereClause,
-        include: listPreviewInclude,
-        orderBy: { createdAt: 'desc' },
-        take: parsedLimit,
-        skip: parsedOffset,
-      });
+      const [lists, total] = await Promise.all([
+        prisma.list.findMany({
+          relationLoadStrategy: 'join',
+          where: whereClause,
+          include: listPreviewInclude,
+          orderBy: { createdAt: 'desc' },
+          take: parsedLimit,
+          skip: parsedOffset,
+        }),
+        prisma.list.count({ where: whereClause }),
+      ]);
       const likedIds = await this.resolveLikedIds(currentUserId, lists.map((list) => list.id));
 
-      const total = await prisma.list.count({ where: whereClause });
       res.json({
         success: true,
         data: this.serializeListCollection(lists, likedIds),
@@ -257,64 +276,213 @@ class ListController {
       const parsedOffset = parseInt(offset as string, 10);
       const currentUserId = (req as AuthRequest).user?.id;
 
-      const weeklyBoundary = new Date();
-      weeklyBoundary.setDate(weeklyBoundary.getDate() - 7);
-      let lists: any[] = [];
-      let total = 0;
+      const fetchDiscoverData = async () => {
+        const weeklyBoundary = new Date();
+        weeklyBoundary.setDate(weeklyBoundary.getDate() - 7);
+        let lists: any[] = [];
+        let total = 0;
 
-      if (sort === 'liked') {
-        const likes = await prisma.listLike.findMany({
-          where: {
-            list: { isPublic: true },
-          },
-          include: {
-            list: {
-              include: listPreviewInclude,
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: Math.max((parsedOffset + parsedLimit) * 5, 40),
-        });
+        if (sort === 'liked') {
+          const [likes, likedTotal] = await Promise.all([
+            prisma.listLike.findMany({
+              relationLoadStrategy: 'join',
+              where: {
+                list: { isPublic: true },
+              },
+              include: {
+                list: {
+                  include: listPreviewInclude,
+                },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: Math.max((parsedOffset + parsedLimit) * 5, 40),
+            }),
+            prisma.list.count({
+              where: {
+                isPublic: true,
+                likes: { some: {} },
+              },
+            }),
+          ]);
 
-        const deduped: any[] = [];
-        const seen = new Set<string>();
+          const deduped: any[] = [];
+          const seen = new Set<string>();
 
-        for (const like of likes) {
-          if (seen.has(like.listId)) {
-            continue;
+          for (const like of likes) {
+            if (seen.has(like.listId)) {
+              continue;
+            }
+
+            seen.add(like.listId);
+            deduped.push(like.list);
           }
 
-          seen.add(like.listId);
-          deduped.push(like.list);
+          lists = deduped.slice(parsedOffset, parsedOffset + parsedLimit);
+          total = likedTotal;
+        } else if (sort === 'weekly') {
+          const [recentLikes, recentComments] = await Promise.all([
+            prisma.listLike.findMany({
+              relationLoadStrategy: 'join',
+              where: {
+                createdAt: { gte: weeklyBoundary },
+                list: { isPublic: true },
+              },
+              select: {
+                listId: true,
+                userId: true,
+                createdAt: true,
+                list: { select: { userId: true } },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: WEEKLY_LIST_EVENT_LIMIT,
+            }),
+            prisma.listComment.findMany({
+              relationLoadStrategy: 'join',
+              where: {
+                createdAt: { gte: weeklyBoundary },
+                list: { isPublic: true },
+              },
+              select: {
+                listId: true,
+                userId: true,
+                createdAt: true,
+                list: { select: { userId: true } },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: WEEKLY_LIST_EVENT_LIMIT,
+            }),
+          ]);
+
+          const now = Date.now();
+          const engagement = new Map<
+            string,
+            {
+              signals: Map<string, { score: number; occurredAt: Date }>;
+              users: Set<string>;
+              latestActivityAt: Date;
+            }
+          >();
+
+          const recordEngagement = (
+            listId: string,
+            userId: string,
+            ownerId: string,
+            signal: 'like' | 'comment',
+            occurredAt: Date,
+          ) => {
+            if (userId === ownerId) {
+              return;
+            }
+
+            const ageMs = Math.max(0, now - occurredAt.getTime());
+            const weight = signal === 'like' ? 3 : 2;
+            const score = weight * Math.pow(0.5, ageMs / WEEKLY_LIST_HALF_LIFE_MS);
+            const entry = engagement.get(listId) || {
+              signals: new Map(),
+              users: new Set<string>(),
+              latestActivityAt: weeklyBoundary,
+            };
+            const signalKey = `${signal}:${userId}`;
+            const existing = entry.signals.get(signalKey);
+
+            if (!existing || occurredAt > existing.occurredAt) {
+              entry.signals.set(signalKey, { score, occurredAt });
+            }
+            entry.users.add(userId);
+            if (occurredAt > entry.latestActivityAt) {
+              entry.latestActivityAt = occurredAt;
+            }
+            engagement.set(listId, entry);
+          };
+
+          for (const like of recentLikes) {
+            recordEngagement(like.listId, like.userId, like.list.userId, 'like', like.createdAt);
+          }
+          for (const comment of recentComments) {
+            recordEngagement(comment.listId, comment.userId, comment.list.userId, 'comment', comment.createdAt);
+          }
+
+          const candidateIds = Array.from(engagement.keys());
+          const candidates = candidateIds.length
+            ? await prisma.list.findMany({
+                relationLoadStrategy: 'join',
+                where: {
+                  id: { in: candidateIds },
+                  isPublic: true,
+                },
+                select: {
+                  id: true,
+                  title: true,
+                  _count: { select: { items: true } },
+                },
+              })
+            : [];
+
+          const rankedCandidates = candidates
+            .filter((list) => list._count.items >= WEEKLY_LIST_MINIMUM_ITEMS)
+            .map((list) => {
+              const listEngagement = engagement.get(list.id)!;
+              const score = Array.from(listEngagement.signals.values()).reduce(
+                (sum, signal) => sum + signal.score,
+                0,
+              );
+              return {
+                id: list.id,
+                title: list.title,
+                score,
+                uniqueUsers: listEngagement.users.size,
+                latestActivityAt: listEngagement.latestActivityAt,
+              };
+            })
+            .sort(
+              (a, b) =>
+                b.score - a.score ||
+                b.uniqueUsers - a.uniqueUsers ||
+                b.latestActivityAt.getTime() - a.latestActivityAt.getTime() ||
+                a.title.localeCompare(b.title) ||
+                a.id.localeCompare(b.id),
+            );
+
+          const pageIds = rankedCandidates.slice(parsedOffset, parsedOffset + parsedLimit).map((list) => list.id);
+          const pageLists = pageIds.length
+            ? await prisma.list.findMany({
+                relationLoadStrategy: 'join',
+                where: { id: { in: pageIds }, isPublic: true },
+                include: listPreviewInclude,
+              })
+            : [];
+          const pageListMap = new Map(pageLists.map((list) => [list.id, list]));
+          lists = pageIds.map((id) => pageListMap.get(id)).filter(Boolean);
+          total = rankedCandidates.length;
+        } else {
+          const whereClause = { isPublic: true };
+          [lists, total] = await Promise.all([
+            prisma.list.findMany({
+              relationLoadStrategy: 'join',
+              where: whereClause,
+              include: listPreviewInclude,
+              orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+              take: parsedLimit,
+              skip: parsedOffset,
+            }),
+            prisma.list.count({ where: whereClause }),
+          ]);
         }
 
-        lists = deduped.slice(parsedOffset, parsedOffset + parsedLimit);
-        total = await prisma.list.count({
-          where: {
-            isPublic: true,
-            likes: { some: {} },
-          },
-        });
-      } else {
-        const whereClause = {
-          isPublic: true,
-          ...(sort === 'weekly' ? { updatedAt: { gte: weeklyBoundary } } : {}),
-        };
+        return { lists, total };
+      };
 
-        lists = await prisma.list.findMany({
-          where: whereClause,
-          include: listPreviewInclude,
-          orderBy: sort === 'weekly'
-            ? [{ items: { _count: 'desc' } }, { updatedAt: 'desc' }]
-            : [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
-          take: parsedLimit,
-          skip: parsedOffset,
-        });
+      const { lists, total } = currentUserId
+        ? await fetchDiscoverData()
+        : await discoverListCache.getOrSet(`${sort}:${parsedLimit}:${parsedOffset}`, DISCOVER_LIST_CACHE_TTL_MS, fetchDiscoverData);
 
-        total = await prisma.list.count({ where: whereClause });
-      }
 
       const likedIds = await this.resolveLikedIds(currentUserId, lists.map((list) => list.id));
+
+      res.setHeader(
+        'Cache-Control',
+        currentUserId ? 'private, no-store' : 'public, max-age=15, stale-while-revalidate=30',
+      );
 
       res.json({
         success: true,
@@ -324,6 +492,92 @@ class ListController {
           limit: parsedLimit,
           total,
           totalPages: Math.ceil(total / parsedLimit),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getPopularLists(req: Request, res: Response, next: NextFunction) {
+    try {
+      const sortValue = req.query.sort ?? 'popular';
+      const limitValue = req.query.limit ?? '12';
+      const offsetValue = req.query.offset ?? '0';
+      if (typeof sortValue !== 'string') {
+        return next(createError('sort must be a single value', 400));
+      }
+      if (typeof limitValue !== 'string' || !/^\d+$/.test(limitValue)) {
+        return next(createError('limit must be a whole number', 400));
+      }
+      if (typeof offsetValue !== 'string' || !/^\d+$/.test(offsetValue)) {
+        return next(createError('offset must be a whole number', 400));
+      }
+
+      const sort = sortValue.toLowerCase() as ListDiscoverySort;
+      if (!['popular', 'recent', 'network'].includes(sort)) {
+        return next(createError('sort must be one of popular, recent, or network', 400));
+      }
+      const limit = Number.parseInt(limitValue, 10);
+      const offset = Number.parseInt(offsetValue, 10);
+      if (limit < 1 || limit > 50) {
+        return next(createError('limit must be between 1 and 50', 400));
+      }
+      if (offset > 1_000_000) {
+        return next(createError('offset must not exceed 1000000', 400));
+      }
+
+      const currentUserId = (req as AuthRequest).user?.id;
+      if (sort === 'network' && !currentUserId) {
+        return next(createError('Sign in to browse lists from your network', 401));
+      }
+
+      const ranking = await getRankedLists(
+        sort,
+        sort === 'network' ? currentUserId : undefined,
+        limit,
+        offset,
+      );
+      const listIds = ranking.items.map((item) => item.listId);
+      const lists = listIds.length
+        ? await prisma.list.findMany({
+            relationLoadStrategy: 'join',
+            where: { id: { in: listIds }, isPublic: true },
+            include: listPreviewInclude,
+          })
+        : [];
+      const listMap = new Map(lists.map((list) => [list.id, list]));
+      const metricsMap = new Map(ranking.items.map((item) => [item.listId, item]));
+      const likedIds = await this.resolveLikedIds(currentUserId, listIds);
+      const data = listIds.flatMap((listId) => {
+        const list = listMap.get(listId);
+        const metrics = metricsMap.get(listId);
+        if (!list || !metrics) {
+          return [];
+        }
+
+        return [serializeListSummary({
+          ...list,
+          likesCount: metrics.likesCount,
+          commentsCount: metrics.commentsCount,
+          recentActivityBonus: metrics.recentActivityBonus,
+          popularityScore: metrics.popularityScore,
+        }, likedIds.has(listId))];
+      });
+
+      res.setHeader(
+        'Cache-Control',
+        currentUserId ? 'private, no-store' : 'public, max-age=15, stale-while-revalidate=30',
+      );
+      res.json({
+        success: true,
+        data,
+        sort,
+        pagination: {
+          page: Math.floor(offset / limit) + 1,
+          limit,
+          total: ranking.total,
+          totalPages: Math.ceil(ranking.total / limit),
         },
       });
     } catch (error) {

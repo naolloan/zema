@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -40,6 +41,8 @@ model User {
   listComments      ListComment[]
   wantToHear        WantToHear[]
   notificationReads NotificationRead[]
+  activities        Activity[]          @relation("ActivityActor")
+  subjectActivities Activity[]          @relation("ActivitySubject")
 
   @@map("users")
 }
@@ -100,7 +103,9 @@ model Artist {
   releases       Release[]
   artistCredits  ArtistCredit[]
   favoritedBy    FavoriteArtist[]
+  activities     Activity[]
 
+  @@index([spotifyGenres], type: Gin)
   @@map("artists")
 }
 
@@ -137,7 +142,11 @@ model Release {
   wantToHear     WantToHear[]
   listItems      ListItem[]
   artistCredits  ArtistCredit[]
+  activities     Activity[]
 
+  @@index([type, releaseDate])
+  @@index([releaseDate])
+  @@index([title])
   @@map("releases")
 }
 
@@ -217,8 +226,11 @@ model Review {
   diaryEntry   DiaryEntry?     @relation(fields: [diaryEntryId], references: [id], onDelete: SetNull)
   likes        ReviewLike[]
   comments     ReviewComment[]
+  activities   Activity[]
 
   @@unique([userId, releaseId])
+  @@index([createdAt, releaseId])
+  @@index([releaseId, createdAt])
   @@map("reviews")
 }
 
@@ -247,6 +259,8 @@ model Rating {
   release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
 
   @@unique([userId, releaseId])
+  @@index([releaseId])
+  @@index([updatedAt, releaseId])
   @@map("ratings")
 }
 
@@ -307,6 +321,8 @@ model ReleaseLike {
   release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
 
   @@unique([userId, releaseId])
+  @@index([createdAt, releaseId])
+  @@index([releaseId, createdAt])
   @@map("release_likes")
 }
 
@@ -319,6 +335,7 @@ model WantToHear {
   release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
 
   @@unique([userId, releaseId])
+  @@index([createdAt, releaseId])
   @@map("want_to_hear")
 }
 
@@ -333,6 +350,9 @@ model DiaryEntry {
   release    Release   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
   review     Review?
 
+  @@index([createdAt, releaseId])
+  @@index([releaseId, createdAt])
+  @@index([userId, listenedAt, id])
   @@map("diary_entries")
 }
 
@@ -349,7 +369,10 @@ model List {
   items       ListItem[]
   likes       ListLike[]
   comments    ListComment[]
+  activities  Activity[]
 
+  @@index([userId, createdAt])
+  @@index([isPublic, createdAt])
   @@map("lists")
 }
 
@@ -365,6 +388,8 @@ model ListItem {
 
   @@unique([listId, position])
   @@unique([listId, releaseId])
+  @@index([createdAt, releaseId])
+  @@index([releaseId])
   @@map("list_items")
 }
 
@@ -377,6 +402,8 @@ model ListLike {
   list      List     @relation(fields: [listId], references: [id], onDelete: Cascade)
 
   @@unique([userId, listId])
+  @@index([createdAt, listId])
+  @@index([listId, createdAt])
   @@map("list_likes")
 }
 
@@ -389,6 +416,7 @@ model ReviewLike {
   review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 
   @@unique([userId, reviewId])
+  @@index([reviewId, createdAt])
   @@map("review_likes")
 }
 
@@ -431,5 +459,47 @@ model ListComment {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([listId, createdAt])
+  @@index([createdAt, listId])
   @@map("list_comments")
+}
+
+enum ActivityType {
+  REVIEW
+  LOG
+  RATING
+  LIST_CREATE
+  LIST_LIKE
+  REVIEW_LIKE
+  RELEASE_LIKE
+  FOLLOW
+  WATCHLIST_ADD
+}
+
+model Activity {
+  id            String       @id @default(cuid())
+  type          ActivityType
+  sourceKey     String       @unique
+  metadata      Json?
+  createdAt     DateTime     @default(now())
+  actorId       String
+  actor         User         @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
+  subjectUserId String?
+  subjectUser   User?        @relation("ActivitySubject", fields: [subjectUserId], references: [id], onDelete: Cascade)
+  releaseId     String?
+  release       Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  reviewId      String?
+  review        Review?      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  listId        String?
+  list          List?        @relation(fields: [listId], references: [id], onDelete: Cascade)
+  artistId      String?
+  artist        Artist?      @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@index([actorId, createdAt, id])
+  @@index([type, createdAt, id])
+  @@index([subjectUserId, createdAt])
+  @@index([releaseId, createdAt])
+  @@index([reviewId])
+  @@index([listId, createdAt])
+  @@index([artistId, createdAt])
+  @@map("activities")
 }

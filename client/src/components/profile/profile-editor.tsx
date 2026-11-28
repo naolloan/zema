@@ -394,17 +394,17 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6">
+    <form onSubmit={handleSubmit} className="z-panel space-y-4 p-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#f4d35e]">Edit Profile</p>
-        <h3 className="mt-2 text-2xl font-semibold text-white">Tune how you show up</h3>
+        <p className="z-kicker text-[#f4d35e]">Profile</p>
+        <h3 className="mt-2 text-2xl font-semibold text-white">Public details</h3>
       </div>
 
       <input
         value={form.username}
         onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
         placeholder="Username"
-        className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+        className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
       />
       <p className="-mt-1 px-1 text-xs text-white/55">Unique handle used in profile links and sign in. Letters, numbers, `.`, `_`, and `-`.</p>
       {usernameStatus.state !== 'idle' ? (
@@ -425,15 +425,15 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         value={form.displayName}
         onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
         placeholder="Display name"
-        className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+        className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
       />
 
-      <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-4">
+      <div className="z-card p-4">
         <p className="text-sm font-semibold text-white">Who can comment on your reviews and lists?</p>
         <select
           value={form.commentPermission}
           onChange={(event) => setForm((current) => ({ ...current, commentPermission: event.target.value as 'ANYONE' | 'FOLLOWING' | 'SELF' }))}
-          className="mt-3 h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black outline-none"
+          className="z-input mt-3 h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black outline-none"
         >
           <option value="ANYONE">Anyone</option>
           <option value="FOLLOWING">People you follow</option>
@@ -441,24 +441,24 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         </select>
       </div>
 
-      <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-4">
+      <div className="z-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-white">Profile picture</p>
             <p className="mt-1 text-xs text-white/55">Upload from your gallery, drag and drop, crop with zoom, or paste an image URL.</p>
           </div>
-          <div className="inline-flex rounded-full border border-white/10 bg-[#111318]/70 p-1">
+          <div className="inline-flex rounded-md border border-white/10 bg-[#111318]/70 p-1">
             <button
               type="button"
               onClick={() => handleAvatarModeChange('upload')}
-              className={avatarSource === 'upload' ? 'rounded-full bg-[#f4d35e] px-4 py-2 text-xs font-semibold text-[#111318]' : 'rounded-full px-4 py-2 text-xs font-semibold text-white/70'}
+              className={avatarSource === 'upload' ? 'rounded-sm bg-[#f4d35e] px-4 py-2 text-xs font-semibold text-[#111318]' : 'rounded-sm px-4 py-2 text-xs font-semibold text-white/70'}
             >
               Upload
             </button>
             <button
               type="button"
               onClick={() => handleAvatarModeChange('url')}
-              className={avatarSource === 'url' ? 'rounded-full bg-[#f4d35e] px-4 py-2 text-xs font-semibold text-[#111318]' : 'rounded-full px-4 py-2 text-xs font-semibold text-white/70'}
+              className={avatarSource === 'url' ? 'rounded-sm bg-[#f4d35e] px-4 py-2 text-xs font-semibold text-[#111318]' : 'rounded-sm px-4 py-2 text-xs font-semibold text-white/70'}
             >
               URL
             </button>
@@ -492,7 +492,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
                   }}
                   onDragLeave={() => setDragActive(false)}
                   onDrop={handleDrop}
-                  className={`flex min-h-[9rem] w-full flex-col items-center justify-center rounded-[1.25rem] border border-dashed px-5 py-6 text-center transition ${dragActive ? 'border-[#8ecae6] bg-[#8ecae6]/10' : 'border-white/14 bg-white/[0.03] hover:border-white/24 hover:bg-white/[0.05]'}`}
+                  className={`flex min-h-[9rem] w-full flex-col items-center justify-center rounded-md border border-dashed px-5 py-6 text-center transition ${dragActive ? 'border-[#8ecae6] bg-[#8ecae6]/10' : 'border-white/14 bg-white/[0.03] hover:border-white/24 hover:bg-white/[0.05]'}`}
                 >
                   <UploadCloud className="h-6 w-6 text-[#8ecae6]" />
                   <p className="mt-3 text-sm font-semibold text-white">Drag and drop an image here</p>
@@ -529,7 +529,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
                   value={form.avatarUrl}
                   onChange={(event) => handleAvatarUrlChange(event.target.value)}
                   placeholder="https://example.com/your-photo.jpg"
-                  className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+                  className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
                 />
                 <p className="text-xs leading-6 text-white/55">Paste a direct image URL if you prefer not to upload a file.</p>
               </div>
@@ -553,10 +553,10 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         value={form.bio}
         onChange={(event) => setForm((current) => ({ ...current, bio: event.target.value }))}
         placeholder="Write a short bio"
-        className="min-h-[120px] w-full rounded-[1.25rem] border border-white/10 bg-white/8 px-4 py-3 text-sm text-black placeholder:text-black/36 outline-none"
+        className="z-input min-h-[120px] w-full border border-white/10 bg-white/8 px-4 py-3 text-sm text-black placeholder:text-black/36 outline-none"
       />
 
-      <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-4">
+      <div className="z-card p-4">
         <div>
           <p className="text-sm font-semibold text-white">Change password</p>
           <p className="mt-1 text-xs text-white/55">Enter your current password, then choose and confirm a new one. If you signed up with Google or Spotify and never set a password, use the forgot-password flow first.</p>
@@ -567,27 +567,27 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
             onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))}
             onKeyDown={handlePasswordFieldKeyDown}
             placeholder="Current password"
-            className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
           />
           <PasswordInput
             value={passwordForm.newPassword}
             onChange={(event) => setPasswordForm((current) => ({ ...current, newPassword: event.target.value }))}
             onKeyDown={handlePasswordFieldKeyDown}
             placeholder="New password"
-            className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
           />
           <PasswordInput
             value={passwordForm.confirmPassword}
             onChange={(event) => setPasswordForm((current) => ({ ...current, confirmPassword: event.target.value }))}
             onKeyDown={handlePasswordFieldKeyDown}
             placeholder="Confirm new password"
-            className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
           />
           <button
             type="button"
             onClick={handlePasswordSubmit}
             disabled={passwordLoading}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#8ecae6]/28 bg-[#8ecae6]/12 px-5 text-sm font-semibold text-[#d8f2ff] transition hover:bg-[#8ecae6]/18 disabled:cursor-not-allowed disabled:opacity-70"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#8ecae6]/28 bg-[#8ecae6]/12 px-5 text-sm font-semibold text-[#d8f2ff] transition hover:bg-[#8ecae6]/18 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {passwordLoading ? <BrandLoader className="h-4 w-auto" /> : null}
             Update password
@@ -595,7 +595,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         </div>
       </div>
 
-      <div className="rounded-[1.5rem] border border-[#ff7b54]/25 bg-[#ff7b54]/8 p-4">
+      <div className="rounded-md border border-[#ff7b54]/25 bg-[#ff7b54]/8 p-4">
         <div>
           <p className="text-sm font-semibold text-[#ffd9cd]">Delete account</p>
           <p className="mt-1 text-xs text-[#ffd9cd]/72">
@@ -610,19 +610,19 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
             value={deleteForm.currentPassword}
             onChange={(event) => setDeleteForm((current) => ({ ...current, currentPassword: event.target.value }))}
             placeholder="Current password (if applicable)"
-            className="h-11 w-full rounded-2xl border border-white/14 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-white/14 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
           />
           <input
             value={deleteForm.confirmation}
             onChange={(event) => setDeleteForm((current) => ({ ...current, confirmation: event.target.value }))}
             placeholder='Type "DELETE" to confirm'
-            className="h-11 w-full rounded-2xl border border-white/14 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-white/14 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
           />
           <button
             type="button"
             onClick={handleDeleteAccount}
             disabled={deleteLoading}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#ff7b54]/35 bg-[#ff7b54]/16 px-5 text-sm font-semibold text-[#ffd9cd] transition hover:bg-[#ff7b54]/24 disabled:cursor-not-allowed disabled:opacity-70"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#ff7b54]/35 bg-[#ff7b54]/16 px-5 text-sm font-semibold text-[#ffd9cd] transition hover:bg-[#ff7b54]/24 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {deleteLoading ? <BrandLoader className="h-4 w-auto" /> : null}
             Delete account
@@ -636,7 +636,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
       <button
         type="submit"
         disabled={loading || usernameStatus.state === 'checking'}
-        className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#f4d35e] px-5 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
+        className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#f4d35e] px-5 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
       >
         {loading ? <BrandLoader className="h-4 w-auto" /> : null}
         Save changes

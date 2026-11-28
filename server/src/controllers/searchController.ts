@@ -5,6 +5,11 @@ import { createError } from '../middleware/errorHandler';
 import { prisma } from '../prisma';
 import { listPreviewInclude, releaseSummaryInclude, trackInclude, serializeListSummary, serializeReleaseSummary, serializeTrack } from '../utils/serializers';
 
+import { TtlCache } from '../utils/ttlCache';
+
+const searchCache = new TtlCache<any>(64);
+const SEARCH_CACHE_TTL_MS = 30 * 1000;
+
 function normalizeSearchText(value: string | null | undefined) {
   return (value || '').trim().toLowerCase();
 }
@@ -77,21 +82,22 @@ class SearchController {
         return next(createError('Invalid search type. Must be one of: all, artist, release, track, list', 400));
       }
 
-      const includeArtists = searchType === 'all' || searchType === 'artist';
-      const includeReleases = searchType === 'all' || searchType === 'release';
-      const includeTracks = searchType === 'all' || searchType === 'track';
-      const includeLists = searchType === 'all' || searchType === 'list';
+      const cacheKey = `${searchType}:${searchLimit}:${searchOffset}:${query.trim().toLowerCase()}`;
 
-      const [artistPayload, releasePayload, trackPayload, listPayload] = await Promise.all([
-        includeArtists ? this.searchArtists(query, searchLimit, searchOffset) : Promise.resolve({ data: [], total: 0 }),
-        includeReleases ? this.searchReleases(query, searchLimit, searchOffset, currentUserId) : Promise.resolve({ data: [], total: 0 }),
-        includeTracks ? this.searchTracks(query, searchLimit, searchOffset) : Promise.resolve({ data: [], total: 0 }),
-        includeLists ? this.searchLists(query, searchLimit, searchOffset, currentUserId) : Promise.resolve({ data: [], total: 0 }),
-      ]);
+      const executeSearch = async () => {
+        const includeArtists = searchType === 'all' || searchType === 'artist';
+        const includeReleases = searchType === 'all' || searchType === 'release';
+        const includeTracks = searchType === 'all' || searchType === 'track';
+        const includeLists = searchType === 'all' || searchType === 'list';
 
-      res.json({
-        success: true,
-        data: {
+        const [artistPayload, releasePayload, trackPayload, listPayload] = await Promise.all([
+          includeArtists ? this.searchArtists(query, searchLimit, searchOffset) : Promise.resolve({ data: [], total: 0 }),
+          includeReleases ? this.searchReleases(query, searchLimit, searchOffset, currentUserId) : Promise.resolve({ data: [], total: 0 }),
+          includeTracks ? this.searchTracks(query, searchLimit, searchOffset) : Promise.resolve({ data: [], total: 0 }),
+          includeLists ? this.searchLists(query, searchLimit, searchOffset, currentUserId) : Promise.resolve({ data: [], total: 0 }),
+        ]);
+
+        return {
           artists: artistPayload.data,
           releases: releasePayload.data.map((release: any) => ({
             ...serializeReleaseSummary(release),
@@ -105,7 +111,17 @@ class SearchController {
             tracks: trackPayload.total,
             lists: listPayload.total,
           },
-        },
+        };
+      };
+
+      const resultData = currentUserId
+        ? await executeSearch()
+        : await searchCache.getOrSet(cacheKey, SEARCH_CACHE_TTL_MS, executeSearch);
+
+      res.setHeader('Cache-Control', currentUserId ? 'private, no-store' : 'public, max-age=15, stale-while-revalidate=30');
+      res.json({
+        success: true,
+        data: resultData,
       });
     } catch (error) {
       next(error);
@@ -152,40 +168,44 @@ class SearchController {
     }
 
     const remoteArtists: any[] = [];
-    if (spotifyService.isConfigured()) {
-      const spotifyArtists = await spotifyService.searchArtists(query, limit - localArtists.length);
-      remoteArtists.push(
-        ...spotifyArtists.map((spotifyArtist) => ({
-          id: spotifyArtist.id,
-          spotifyId: spotifyArtist.id,
-          musicBrainzId: null,
-          spotifyUrl: spotifyService.artistUrl(spotifyArtist.id),
-          name: spotifyArtist.name,
-          type: 'INDIVIDUAL',
-          disambiguation: null,
-          bio: null,
-          createdAt: null,
-          updatedAt: null,
-        }))
-      );
-    }
+    try {
+      if (spotifyService.isConfigured()) {
+        const spotifyArtists = await spotifyService.searchArtists(query, limit - localArtists.length);
+        remoteArtists.push(
+          ...spotifyArtists.map((spotifyArtist) => ({
+            id: spotifyArtist.id,
+            spotifyId: spotifyArtist.id,
+            musicBrainzId: null,
+            spotifyUrl: spotifyService.artistUrl(spotifyArtist.id),
+            name: spotifyArtist.name,
+            type: 'INDIVIDUAL',
+            disambiguation: null,
+            bio: null,
+            createdAt: null,
+            updatedAt: null,
+          }))
+        );
+      }
 
-    if (remoteArtists.length < limit - localArtists.length) {
-      const mbArtists = await musicBrainzService.searchArtists(query, limit - localArtists.length - remoteArtists.length);
-      remoteArtists.push(
-        ...mbArtists.map((mbArtist) => ({
-          id: mbArtist.id,
-          spotifyId: null,
-          musicBrainzId: mbArtist.id,
-          spotifyUrl: null,
-          name: mbArtist.name,
-          type: musicBrainzService.mapArtistType(mbArtist.type),
-          disambiguation: mbArtist.disambiguation || null,
-          bio: null,
-          createdAt: null,
-          updatedAt: null,
-        }))
-      );
+      if (remoteArtists.length < limit - localArtists.length) {
+        const mbArtists = await musicBrainzService.searchArtists(query, limit - localArtists.length - remoteArtists.length);
+        remoteArtists.push(
+          ...mbArtists.map((mbArtist) => ({
+            id: mbArtist.id,
+            spotifyId: null,
+            musicBrainzId: mbArtist.id,
+            spotifyUrl: null,
+            name: mbArtist.name,
+            type: musicBrainzService.mapArtistType(mbArtist.type),
+            disambiguation: mbArtist.disambiguation || null,
+            bio: null,
+            createdAt: null,
+            updatedAt: null,
+          }))
+        );
+      }
+    } catch (externalError) {
+      console.warn('External artist search fallback warning:', externalError);
     }
 
     return {
@@ -238,14 +258,18 @@ class SearchController {
       return { data: await this.attachReleaseLikeState(sortedLocalReleases.slice(0, limit), currentUserId), total };
     }
 
-    const spotifyAlbums = await spotifyService.searchAlbums(query, limit - localReleases.length);
     const hydratedReleases: any[] = [];
+    try {
+      const spotifyAlbums = await spotifyService.searchAlbums(query, limit - localReleases.length);
 
-    for (const spotifyAlbum of spotifyAlbums) {
-      const release = await this.findOrCreateReleaseFromSpotify(spotifyAlbum);
-      if (release) {
-        hydratedReleases.push(release);
+      for (const spotifyAlbum of spotifyAlbums) {
+        const release = await this.findOrCreateReleaseFromSpotify(spotifyAlbum);
+        if (release) {
+          hydratedReleases.push(release);
+        }
       }
+    } catch (externalError) {
+      console.warn('External release search fallback warning:', externalError);
     }
 
     return {
@@ -404,14 +428,18 @@ class SearchController {
       return { data: sortedLocalTracks.slice(0, limit), total };
     }
 
-    const spotifyTracks = await spotifyService.searchTracks(query, limit - localTracks.length);
     const hydratedTracks: any[] = [];
+    try {
+      const spotifyTracks = await spotifyService.searchTracks(query, limit - localTracks.length);
 
-    for (const spotifyTrack of spotifyTracks) {
-      const track = await this.findOrCreateTrackFromSpotify(spotifyTrack);
-      if (track) {
-        hydratedTracks.push(track);
+      for (const spotifyTrack of spotifyTracks) {
+        const track = await this.findOrCreateTrackFromSpotify(spotifyTrack);
+        if (track) {
+          hydratedTracks.push(track);
+        }
       }
+    } catch (externalError) {
+      console.warn('External track search fallback warning:', externalError);
     }
 
     return {

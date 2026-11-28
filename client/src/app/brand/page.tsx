@@ -6,19 +6,19 @@ const variants: Array<{
   description: string
 }> = [
   {
-    id: 'closer',
-    title: 'Closer To Your Original',
-    description: 'Keeps the most direct resemblance to your generated logo: bright, familiar, and app-icon friendly.',
+    id: 'primary',
+    title: 'Primary mark',
+    description: 'Three listening circles joined by a single musical phrase.',
   },
   {
-    id: 'premium',
-    title: 'Premium Editorial',
-    description: 'More restrained and polished, with richer tones and smoother note heads for a slightly more mature brand feel.',
+    id: 'monochrome',
+    title: 'Monochrome',
+    description: 'A neutral version for restrained editorial and partner placements.',
   },
   {
-    id: 'ethiopian',
-    title: 'Subtle Ethiopian Touch',
-    description: 'Keeps the three-circle concept but adds light melodic line details and warmer accent colors for a more rooted identity.',
+    id: 'small',
+    title: 'Small scale',
+    description: 'The simplified mark used for favicons, loaders, and compact navigation.',
   },
 ]
 
@@ -27,12 +27,12 @@ export default function BrandPage() {
     <main className="min-h-screen bg-[#0b0f16] px-6 py-12 text-white sm:px-10 lg:px-16">
       <div className="mx-auto max-w-7xl">
         <div className="max-w-3xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#8ecae6]">Brand Study</p>
+          <p className="z-kicker text-[#8ecae6]">The mark</p>
           <h1 className="mt-4 text-4xl font-semibold tracking-[0.08em] text-white sm:text-5xl">
-            Three directions for <BrandWordmark className="font-bold text-white" />
+            The visual language of <BrandWordmark className="font-bold text-white" />
           </h1>
           <p className="mt-4 text-base leading-7 text-white/70 sm:text-lg">
-            This page compares the three logo directions side by side so we can choose one confidently before rolling it across the whole app.
+            A three-disc rhythm with one continuous note: familiar at a glance, distinctly musical up close.
           </p>
         </div>
 
@@ -40,12 +40,12 @@ export default function BrandPage() {
           {variants.map((variant) => (
             <section
               key={variant.id}
-              className="rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(19,25,35,0.9),rgba(12,16,24,0.86))] p-6 shadow-[0_28px_60px_rgba(0,0,0,0.22)]"
+              className="z-card p-6"
             >
-              <div className="rounded-[1.5rem] border border-white/8 bg-[#101722] px-5 py-7">
+              <div className="z-panel px-5 py-7">
                 <BrandMark variant={variant.id} className="mx-auto h-28 w-auto" withGlow />
                 <div className="mt-5 flex items-center justify-center gap-3">
-                  <BrandWordmark className="text-3xl font-bold tracking-[0.12em] text-white" />
+                  <BrandWordmark className="text-3xl text-white" />
                 </div>
               </div>
               <h2 className="mt-6 text-xl font-semibold text-white">{variant.title}</h2>

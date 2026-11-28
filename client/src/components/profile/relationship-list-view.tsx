@@ -59,7 +59,7 @@ export function RelationshipListView({ userId, mode }: RelationshipListViewProps
   if (!profile) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-[2rem] border border-white/10 bg-white/[0.04] p-8 text-white">
+        <div className="z-panel p-8 text-white">
           <h1 className="text-3xl font-semibold">Profile not found</h1>
         </div>
       </main>
@@ -68,14 +68,14 @@ export function RelationshipListView({ userId, mode }: RelationshipListViewProps
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-      <section className="rounded-[2rem] border border-white/10 bg-[linear-gradient(145deg,_rgba(255,255,255,0.08),_rgba(255,255,255,0.03))] p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#8ecae6]">{mode === 'followers' ? 'Followers' : 'Following'}</p>
+      <section className="z-page-intro p-6 sm:p-8">
+        <p className="z-kicker text-[#8ecae6]">{mode === 'followers' ? 'Followers' : 'Following'}</p>
         <h1 className="mt-3 text-4xl font-semibold text-white">{profile.displayName || profile.username}</h1>
         <p className="mt-2 text-white/58">@{profile.username}</p>
         <div className="mt-6 space-y-4">
           {people.length ? (
             people.map((person) => (
-              <div key={person.id} className="flex items-center justify-between gap-4 rounded-[1.5rem] border border-white/10 bg-[#111318]/72 p-4">
+              <div key={person.id} className="z-card flex items-center justify-between gap-4 p-4">
                 <Link href={`/users/${person.id}`} className="flex min-w-0 items-center gap-4">
                   <UserAvatar user={person} className="h-14 w-14" textClassName="text-lg" />
                   <div className="min-w-0">
@@ -98,7 +98,7 @@ export function RelationshipListView({ userId, mode }: RelationshipListViewProps
               </div>
             ))
           ) : (
-            <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.04] p-6 text-white/60">
+            <div className="z-panel p-6 text-white/60">
               {mode === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}
             </div>
           )}

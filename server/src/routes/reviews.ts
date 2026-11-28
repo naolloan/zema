@@ -16,7 +16,11 @@ router.delete('/:id', authenticateToken, reviewController.deleteReview);
 // Get recent reviews
 router.get('/recent', optionalAuth, reviewController.getRecentReviews);
 
+// Get popular reviews (by timeframe)
+router.get('/popular', optionalAuth, reviewController.getPopularReviews);
+
 // Get review by ID
+router.get('/:id/likes', optionalAuth, reviewController.getReviewLikes);
 router.get('/:id', optionalAuth, reviewController.getReviewById);
 
 // Like/unlike review

@@ -1,12 +1,22 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { BookmarkPlus, CalendarPlus, Heart, LibraryBig, Plus } from 'lucide-react'
+import { BookmarkPlus, BookOpen, Heart, Star, X } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import { RatingPicker } from '@/components/music/rating-picker'
 import type { Release } from '@/types'
-import { addListItem, addReleaseLike, addWantToHear, createDiaryEntry, getMyDiary, getMyLists, rateRelease, removeReleaseLike, removeReleaseRating, removeWantToHear } from '@/lib/auth-api'
+import {
+  addReleaseLike,
+  addWantToHear,
+  createDiaryEntry,
+  createReview,
+  getMyDiary,
+  rateRelease,
+  removeReleaseLike,
+  removeReleaseRating,
+  removeWantToHear,
+} from '@/lib/auth-api'
 import { formatRatingValue } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 
@@ -20,78 +30,49 @@ function todayValue() {
   return new Date().toISOString().slice(0, 10)
 }
 
+function getErrorMessage(caught: any, fallback: string) {
+  return caught?.response?.data?.error || caught?.response?.data?.error?.message || fallback
+}
+
 export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }: ReleaseActionPanelProps) {
-  const { user } = useAuthStore((state) => ({ user: state.user }))
-  const [ratingLoading, setRatingLoading] = useState<number | null>(null)
-  const [favoriteLoading, setFavoriteLoading] = useState(false)
-  const [wantToHearLoading, setWantToHearLoading] = useState(false)
+  const user = useAuthStore((state) => state.user)
+  const [ratingOpen, setRatingOpen] = useState(false)
+  const [logOpen, setLogOpen] = useState(false)
+  const [pendingRating, setPendingRating] = useState<number | null>(null)
+  const [likePending, setLikePending] = useState(false)
+  const [watchlistPending, setWatchlistPending] = useState(false)
+  const [logPending, setLogPending] = useState(false)
   const [loggedLoading, setLoggedLoading] = useState(false)
-  const [listLoading, setListLoading] = useState(false)
-  const [listSaving, setListSaving] = useState(false)
-  const [diaryLoading, setDiaryLoading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [lists, setLists] = useState<Array<{ id: string; title: string; category: 'MIXED' | 'ALBUMS' | 'SINGLES' | 'EPS' | 'MIXTAPES' }>>([])
-  const [selectedListId, setSelectedListId] = useState('')
-  const [diaryForm, setDiaryForm] = useState({
+  const [logForm, setLogForm] = useState({
     listenedAt: todayValue(),
-    notes: '',
-    reviewContent: '',
+    rating: release.userRating?.value ?? 0,
+    review: '',
+    diary: true,
   })
 
-  const canAttachReview = useMemo(() => diaryForm.reviewContent.trim().length > 0, [diaryForm.reviewContent])
-
-  function getErrorMessage(caught: any, fallback: string) {
-    return caught?.response?.data?.error || caught?.response?.data?.error?.message || fallback
-  }
-
   useEffect(() => {
-    async function loadLists() {
-      if (!user?.id) {
-        return
-      }
-
-      setListLoading(true)
-      try {
-        const nextLists = await getMyLists(user.id)
-        setLists(nextLists.map((list) => ({ id: list.id, title: list.title, category: list.category })))
-        if (nextLists.length) {
-          setSelectedListId((current) => current || nextLists[0].id)
-        }
-      } catch {
-        setLists([])
-      } finally {
-        setListLoading(false)
-      }
-    }
-
-    loadLists()
-  }, [user?.id])
+    setLogForm((current) => ({
+      ...current,
+      rating: release.userRating?.value ?? current.rating,
+    }))
+  }, [release.userRating?.value])
 
   useEffect(() => {
     async function loadLoggedState() {
-      if (!user?.id) {
-        return
-      }
+      if (!user?.id) return
 
       setLoggedLoading(true)
       try {
         const diaryEntries = await getMyDiary(1, 0, release.id)
         const isLogged = diaryEntries.pagination.total > 0
-        const nextWantToHear = isLogged ? false : release.isWantToHear
-        if (release.isLogged !== isLogged || release.isWantToHear !== nextWantToHear) {
-          onReleaseChange({
-            ...release,
-            isLogged,
-            isWantToHear: nextWantToHear,
-          })
+        if (release.isLogged !== isLogged) {
+          onReleaseChange({ ...release, isLogged })
         }
       } catch {
         if (release.isLogged === undefined) {
-          onReleaseChange({
-            ...release,
-            isLogged: false,
-          })
+          onReleaseChange({ ...release, isLogged: false })
         }
       } finally {
         setLoggedLoading(false)
@@ -99,12 +80,15 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
     }
 
     loadLoggedState()
-  }, [onReleaseChange, release.id, release.isLogged, release.isWantToHear, user?.id])
+  }, [onReleaseChange, release.id, release.isLogged, user?.id])
 
   if (!user) {
     return (
-      <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6 text-white/64">
-        Sign in to rate this release, like it, add it to your lists, or log it to your diary.
+      <div className="border-y border-white/10 py-4 text-sm text-white/58">
+        <Link href="/auth/login" className="font-semibold text-white transition hover:text-[#8ecae6]">
+          Sign in
+        </Link>{' '}
+        to rate, like, watchlist, or log this release.
       </div>
     )
   }
@@ -112,288 +96,259 @@ export function ReleaseActionPanel({ release, onReleaseChange, onDiaryCreated }:
   async function handleRate(value: number) {
     setError(null)
     setMessage(null)
-    setRatingLoading(value)
+    setPendingRating(value)
+
+    const previousRelease = release
+    onReleaseChange({ ...release, userRating: { id: release.userRating?.id || 'local', value } })
 
     try {
       await rateRelease(release.id, value)
-      onReleaseChange({
-        ...release,
-        userRating: { id: release.userRating?.id || 'local', value },
-      })
-      setMessage(`Saved your ${formatRatingValue(value)}-star rating.`)
+      setMessage(`Rated ${formatRatingValue(value)} stars.`)
     } catch (caught: any) {
-      setError(getErrorMessage(caught, 'Unable to save rating right now.'))
+      onReleaseChange(previousRelease)
+      setError(getErrorMessage(caught, 'Unable to save your rating.'))
     } finally {
-      setRatingLoading(null)
+      setPendingRating(null)
     }
   }
 
   async function handleClearRating() {
-    if (!release.userRating) {
-      return
-    }
+    if (!release.userRating) return
 
     setError(null)
     setMessage(null)
-    setRatingLoading(-1)
+    setPendingRating(-1)
+    const previousRelease = release
+    onReleaseChange({ ...release, userRating: null })
 
     try {
       await removeReleaseRating(release.id)
-      onReleaseChange({
-        ...release,
-        userRating: null,
-      })
       setMessage('Removed your rating.')
     } catch (caught: any) {
-      setError(getErrorMessage(caught, 'Unable to remove your rating right now.'))
+      onReleaseChange(previousRelease)
+      setError(getErrorMessage(caught, 'Unable to remove your rating.'))
     } finally {
-      setRatingLoading(null)
+      setPendingRating(null)
     }
   }
 
-  async function handleFavoriteToggle() {
+  async function handleLikeToggle() {
+    if (likePending) return
+
     setError(null)
     setMessage(null)
-    setFavoriteLoading(true)
+    setLikePending(true)
     const previousRelease = release
     const nextIsLiked = !release.isLiked
-    const nextLikesCount = Math.max(0, (release.counts?.likes || 0) + (nextIsLiked ? 1 : -1))
+    const nextLikes = Math.max(0, (release.counts?.likes || 0) + (nextIsLiked ? 1 : -1))
 
     onReleaseChange({
       ...release,
       isLiked: nextIsLiked,
-      counts: release.counts
-        ? {
-            ...release.counts,
-            likes: nextLikesCount,
-          }
-        : release.counts,
+      counts: release.counts ? { ...release.counts, likes: nextLikes } : release.counts,
     })
 
     try {
       if (release.isLiked) {
         await removeReleaseLike(release.id)
-        setMessage('Removed from your liked releases.')
+        setMessage('Removed from likes.')
       } else {
         await addReleaseLike(release.id)
-        setMessage('Added to your liked releases.')
+        setMessage('Added to likes.')
       }
     } catch (caught: any) {
       onReleaseChange(previousRelease)
-      setError(getErrorMessage(caught, 'Unable to update likes right now.'))
+      setError(getErrorMessage(caught, 'Unable to update likes.'))
     } finally {
-      setFavoriteLoading(false)
+      setLikePending(false)
     }
   }
 
-  async function handleAddToList() {
-    if (!selectedListId) {
-      return
-    }
+  async function handleWatchlistToggle() {
+    if (watchlistPending) return
 
     setError(null)
     setMessage(null)
-    setListSaving(true)
-    const previousRelease = release
-    const nextListsCount = Math.max(0, (release.counts?.lists || 0) + 1)
-
-    onReleaseChange({
-      ...release,
-      counts: release.counts
-        ? {
-            ...release.counts,
-            lists: nextListsCount,
-          }
-        : release.counts,
-    })
-
-    try {
-      await addListItem(selectedListId, { releaseId: release.id })
-      const selectedList = lists.find((list) => list.id === selectedListId)
-      setMessage(`Added to ${selectedList?.title || 'your list'}.`)
-    } catch (caught: any) {
-      onReleaseChange(previousRelease)
-      setError(getErrorMessage(caught, 'Unable to add this release to a list right now.'))
-    } finally {
-      setListSaving(false)
-    }
-  }
-
-  async function handleWantToHearToggle() {
-    setError(null)
-    setMessage(null)
-    setWantToHearLoading(true)
+    setWatchlistPending(true)
     const previousRelease = release
     const nextWantToHear = !release.isWantToHear
-
-    onReleaseChange({
-      ...release,
-      isWantToHear: nextWantToHear,
-    })
+    onReleaseChange({ ...release, isWantToHear: nextWantToHear })
 
     try {
       if (release.isWantToHear) {
         await removeWantToHear(release.id)
-        setMessage('Removed from want to hear.')
+        setMessage('Removed from watchlist.')
       } else {
         await addWantToHear(release.id)
-        setMessage('Added to want to hear.')
+        setMessage('Added to watchlist.')
       }
     } catch (caught: any) {
       onReleaseChange(previousRelease)
-      setError(getErrorMessage(caught, 'Unable to update want to hear right now.'))
+      setError(getErrorMessage(caught, 'Unable to update watchlist.'))
     } finally {
-      setWantToHearLoading(false)
+      setWatchlistPending(false)
     }
   }
 
-  async function handleDiarySubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleLogSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
     setMessage(null)
-    setDiaryLoading(true)
+    setLogPending(true)
+
+    const previousRelease = release
+    const nextCounts = release.counts
+      ? {
+          ...release.counts,
+          logs: release.isLogged ? release.counts.logs : release.counts.logs + 1,
+        }
+      : release.counts
+
+    onReleaseChange({
+      ...release,
+      isLogged: true,
+      isWantToHear: false,
+      counts: nextCounts,
+      userRating: logForm.rating ? { id: release.userRating?.id || 'local', value: logForm.rating } : release.userRating,
+    })
 
     try {
-      await createDiaryEntry({
-        releaseId: release.id,
-        listenedAt: new Date(`${diaryForm.listenedAt}T12:00:00.000Z`).toISOString(),
-        notes: diaryForm.notes || undefined,
-        createReview: canAttachReview,
-        reviewContent: canAttachReview ? diaryForm.reviewContent : undefined,
-      })
-      onReleaseChange({ ...release, isLogged: true, isWantToHear: false })
-      setDiaryForm({ listenedAt: todayValue(), notes: '', reviewContent: '' })
-      setMessage('Logged to your diary.')
+      if (logForm.rating) {
+        await rateRelease(release.id, logForm.rating)
+      }
+
+      const reviewContent = logForm.review.trim()
+      if (logForm.diary) {
+        await createDiaryEntry({
+          releaseId: release.id,
+          listenedAt: new Date(`${logForm.listenedAt}T12:00:00.000Z`).toISOString(),
+          createReview: reviewContent.length > 0,
+          reviewContent: reviewContent || undefined,
+        })
+      } else if (reviewContent.length > 0) {
+        await createReview({ releaseId: release.id, content: reviewContent })
+      }
+
+      setLogOpen(false)
+      setLogForm({ listenedAt: todayValue(), rating: logForm.rating, review: '', diary: true })
+      setMessage(logForm.diary ? 'Logged to diary.' : 'Review posted.')
       onDiaryCreated?.()
     } catch (caught: any) {
-      setError(getErrorMessage(caught, 'Unable to log this listen right now.'))
+      onReleaseChange(previousRelease)
+      setError(getErrorMessage(caught, 'Unable to save your log.'))
     } finally {
-      setDiaryLoading(false)
+      setLogPending(false)
     }
   }
 
+  const actionButtonClass = 'flex h-16 flex-col items-center justify-center gap-1 border border-white/10 bg-white/[0.035] text-xs font-semibold uppercase tracking-[0.12em] text-white/72 transition hover:border-white/18 hover:bg-white/[0.07] hover:text-white disabled:opacity-55'
+
   return (
-    <div className="space-y-4 rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#f4d35e]">Release Menu</p>
-        <h3 className="mt-2 text-2xl font-semibold text-white">Save, sort, and react to this release</h3>
-        <p className="mt-3 text-sm text-white/62">Use the quick actions below to file this release into your own world.</p>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={handleFavoriteToggle}
-          disabled={favoriteLoading}
-          className={release.isLiked ? 'inline-flex items-center justify-center gap-2 rounded-[1.2rem] bg-[#ff7b54] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#ff8f6f]' : 'inline-flex items-center justify-center gap-2 rounded-[1.2rem] border border-white/12 bg-white/[0.05] px-4 py-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]'}
-        >
-          {favoriteLoading ? <BrandLoader className="h-4 w-auto" /> : <Heart className="h-4 w-4" />}
-          {release.isLiked ? 'Unlike Release' : 'Like Release'}
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 overflow-hidden border border-white/10">
+        <button type="button" onClick={() => setRatingOpen((current) => !current)} className={actionButtonClass}>
+          <Star className={release.userRating ? 'h-5 w-5 fill-current text-[#f0b429]' : 'h-5 w-5'} />
+          {release.userRating ? formatRatingValue(release.userRating.value) : 'Rate'}
         </button>
-
-        <button
-          type="button"
-          onClick={handleWantToHearToggle}
-          disabled={wantToHearLoading || loggedLoading || release.isLogged}
-          className={release.isLogged ? 'inline-flex items-center justify-center gap-2 rounded-[1.2rem] border border-[#f4d35e]/24 bg-[#f4d35e]/10 px-4 py-3 text-sm font-semibold text-[#f8e7a2]' : release.isWantToHear ? 'inline-flex items-center justify-center gap-2 rounded-[1.2rem] bg-[#8ecae6] px-4 py-3 text-sm font-semibold text-[#111318] transition hover:bg-[#a8def2]' : 'inline-flex items-center justify-center gap-2 rounded-[1.2rem] border border-white/12 bg-white/[0.05] px-4 py-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]'}
-        >
-          {wantToHearLoading || loggedLoading ? <BrandLoader className="h-4 w-auto" /> : <BookmarkPlus className="h-4 w-4" />}
-          {release.isLogged ? 'Already Logged' : release.isWantToHear ? 'Remove Want To Hear' : 'Add To Want To Hear'}
+        <button type="button" onClick={handleLikeToggle} disabled={likePending} className={actionButtonClass}>
+          <Heart className={release.isLiked ? 'h-5 w-5 fill-current text-[#ff7b54]' : 'h-5 w-5'} />
+          Like
+        </button>
+        <button type="button" onClick={handleWatchlistToggle} disabled={watchlistPending || loggedLoading} className={actionButtonClass}>
+          <BookmarkPlus className={release.isWantToHear ? 'h-5 w-5 text-[#8ecae6]' : 'h-5 w-5'} />
+          Watchlist
+        </button>
+        <button type="button" onClick={() => setLogOpen(true)} disabled={logPending} className={actionButtonClass}>
+          <BookOpen className={release.isLogged ? 'h-5 w-5 text-[#48c774]' : 'h-5 w-5'} />
+          {release.isLogged ? 'Logged' : 'Log'}
         </button>
       </div>
 
-      {release.isLogged ? (
-        <p className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/68">
-          This release is already in your diary, so want to hear is disabled here.
-        </p>
+      {ratingOpen ? (
+        <div className="border border-white/10 bg-[#111820]/78 p-4">
+          <RatingPicker
+            value={release.userRating?.value ?? null}
+            loadingValue={pendingRating}
+            onRate={handleRate}
+            onClear={handleClearRating}
+          />
+        </div>
       ) : null}
 
-      <Link href="/profile" className="inline-flex items-center justify-center gap-2 rounded-[1.2rem] border border-white/12 bg-white/[0.05] px-4 py-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]">
-        <LibraryBig className="h-4 w-4" />
-        Manage Lists
-      </Link>
+      {message ? <p className="text-sm text-[#8ecae6]">{message}</p> : null}
+      {error ? <p className="text-sm text-[#ffb4a2]">{error}</p> : null}
 
-      <div className="space-y-3 rounded-[1.5rem] border border-white/10 bg-[#111318]/70 p-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white">
-          <Plus className="h-4 w-4 text-[#8ecae6]" />
-          Add to one of your lists
-        </div>
-        {listLoading ? (
-          <div className="flex items-center gap-2 text-sm text-white/60">
-            <BrandLoader className="h-4 w-auto" />
-            Loading your lists...
-          </div>
-        ) : lists.length ? (
-          <div className="flex flex-col gap-3">
-            <select value={selectedListId} onChange={(event) => setSelectedListId(event.target.value)} className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black outline-none">
-              {lists.map((list) => (
-                <option key={list.id} value={list.id}>
-                  {list.title}
-                </option>
-              ))}
-            </select>
+      {logOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05070b]/78 px-4 py-8 backdrop-blur-sm" onClick={() => setLogOpen(false)}>
+          <form
+            onSubmit={handleLogSubmit}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-lg border border-white/10 bg-[#101720] p-6 shadow-[0_28px_90px_rgba(0,0,0,0.5)]"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#8ecae6]">Diary</p>
+                <h3 className="mt-2 text-2xl font-semibold text-white">Log {release.title}</h3>
+              </div>
+              <button type="button" onClick={() => setLogOpen(false)} className="inline-flex h-9 w-9 items-center justify-center border border-white/10 bg-white/[0.04] text-white/64 transition hover:bg-white/[0.08] hover:text-white">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-6 space-y-4">
+              <label className="block text-xs font-semibold uppercase tracking-[0.18em] text-white/42">
+                Date
+                <input
+                  type="date"
+                  value={logForm.listenedAt}
+                  onChange={(event) => setLogForm((current) => ({ ...current, listenedAt: event.target.value }))}
+                  className="z-input mt-2 h-11 w-full border border-white/10 bg-[#14181c] px-4 text-sm text-white outline-none focus:border-[#00c030]"
+                  required
+                />
+              </label>
+
+              <div className="border border-white/10 bg-white/[0.03] p-4">
+                <RatingPicker
+                  value={logForm.rating || null}
+                  loadingValue={null}
+                  onRate={(value) => setLogForm((current) => ({ ...current, rating: value }))}
+                  onClear={() => setLogForm((current) => ({ ...current, rating: 0 }))}
+                />
+              </div>
+
+              <label className="block text-xs font-semibold uppercase tracking-[0.18em] text-white/42">
+                Review
+                <textarea
+                  value={logForm.review}
+                  onChange={(event) => setLogForm((current) => ({ ...current, review: event.target.value }))}
+                  rows={5}
+                  placeholder="What did this sound like to you?"
+                  className="z-input mt-2 w-full border border-white/10 bg-[#14181c] px-4 py-3 text-sm text-white outline-none focus:border-[#00c030]"
+                />
+              </label>
+
+              <label className="flex items-center gap-3 text-sm text-white/70">
+                <input
+                  type="checkbox"
+                  checked={logForm.diary}
+                  onChange={(event) => setLogForm((current) => ({ ...current, diary: event.target.checked }))}
+                  className="h-4 w-4 accent-[#8ecae6]"
+                />
+                Add this to my diary
+              </label>
+            </div>
+
             <button
-              type="button"
-              onClick={handleAddToList}
-              disabled={listSaving || !selectedListId}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#8ecae6] px-5 text-sm font-semibold text-[#111318] transition hover:bg-[#a8def2] disabled:cursor-not-allowed disabled:opacity-70"
+              type="submit"
+              disabled={logPending || (!logForm.diary && !logForm.review.trim() && !logForm.rating)}
+              className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 bg-[#00c030] px-5 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629] disabled:opacity-60"
             >
-              {listSaving ? <BrandLoader className="h-4 w-auto" /> : <Plus className="h-4 w-4" />}
-              Add To Selected List
+              {logPending ? <BrandLoader className="h-4 w-auto" /> : null}
+              Save
             </button>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-white/60">You have not created any lists yet.</p>
-            <Link href="/profile" className="inline-flex items-center gap-2 rounded-full bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]">
-              Create a list
-            </Link>
-          </div>
-        )}
-      </div>
-
-      <RatingPicker
-        value={release.userRating?.value ?? null}
-        loadingValue={ratingLoading}
-        onRate={handleRate}
-        onClear={handleClearRating}
-      />
-
-      <form onSubmit={handleDiarySubmit} className="space-y-3 rounded-[1.5rem] border border-white/10 bg-[#111318]/70 p-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white">
-          <CalendarPlus className="h-4 w-4 text-[#8ecae6]" />
-          Log this release to your diary
+          </form>
         </div>
-        <input
-          type="date"
-          value={diaryForm.listenedAt}
-          onChange={(event) => setDiaryForm((current) => ({ ...current, listenedAt: event.target.value }))}
-          className="h-11 w-full rounded-2xl border border-white/10 bg-white/8 px-4 text-sm text-black outline-none"
-          required
-        />
-        <textarea
-          placeholder="Notes about this listen"
-          value={diaryForm.notes}
-          onChange={(event) => setDiaryForm((current) => ({ ...current, notes: event.target.value }))}
-          className="min-h-[100px] w-full rounded-[1.25rem] border border-white/10 bg-white/8 px-4 py-3 text-sm text-black placeholder:text-white/36 outline-none"
-        />
-        <textarea
-          placeholder="Optional review text. Write whatever you want if you want this diary entry to publish a review too."
-          value={diaryForm.reviewContent}
-          onChange={(event) => setDiaryForm((current) => ({ ...current, reviewContent: event.target.value }))}
-          className="min-h-[120px] w-full rounded-[1.25rem] border border-white/10 bg-white/8 px-4 py-3 text-sm text-black placeholder:text-white/36 outline-none"
-        />
-        <button
-          type="submit"
-          disabled={diaryLoading}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#f4d35e] px-5 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          {diaryLoading ? <BrandLoader className="h-4 w-auto" /> : null}
-          Save Diary Entry
-        </button>
-      </form>
-      {error ? <p className="rounded-2xl border border-[#ff7b54]/30 bg-[#ff7b54]/10 px-4 py-3 text-sm text-[#ffd6cc]">{error}</p> : null}
-      {message ? <p className="rounded-2xl border border-[#2a9d8f]/30 bg-[#2a9d8f]/10 px-4 py-3 text-sm text-[#d1fff3]">{message}</p> : null}
+      ) : null}
     </div>
   )
 }

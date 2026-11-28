@@ -1,11 +1,25 @@
 import { Router } from 'express';
 import { authenticateToken, optionalAuth } from '../middleware/auth';
 import { releaseController } from '../controllers/releaseController';
+import { chartController } from '../controllers/chartController';
 
 const router = Router();
 
+// Browse and filter the local release catalog
+router.get('/', optionalAuth, releaseController.getReleases);
+
 // Search releases
 router.get('/search', optionalAuth, releaseController.searchReleases);
+
+// Releases generating the most weighted community activity this week
+router.get('/popular', optionalAuth, chartController.getPopularReleases);
+
+// Cached aggregate statistics for a release detail page
+router.get('/:id/stats', optionalAuth, releaseController.getReleaseStats);
+
+// Social and discovery context for the release detail sidebar
+router.get('/:id/friends', optionalAuth, releaseController.getReleaseFriends);
+router.get('/:id/similar', optionalAuth, releaseController.getSimilarReleases);
 
 // Get release by ID
 router.get('/:id', optionalAuth, releaseController.getReleaseById);

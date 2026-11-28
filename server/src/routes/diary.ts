@@ -16,6 +16,9 @@ router.get('/my-entries', authenticateToken, diaryController.getMyDiaryEntries);
 // Get user's diary entries by user ID
 router.get('/user/:userId', optionalAuth, diaryController.getUserDiaryEntries);
 
+// Canonical grouped, cursor-paginated user diary
+router.get('/:userId', optionalAuth, diaryController.getUserDiaryByCursor);
+
 // Update diary entry
 router.put('/:id', authenticateToken, diaryController.updateDiaryEntry);
 

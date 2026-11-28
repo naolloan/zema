@@ -1,6 +1,7 @@
 import type {
   ArtistDetail,
   ChartResponse,
+  HomepageData,
   DiaryEntry,
   Rating,
   DynamicListDefinition,
@@ -8,11 +9,16 @@ import type {
   ReleaseLikeEntry,
   ReleaseLogEntry,
   Release,
+  ReleaseCatalogFilters,
+  ReleaseCatalogResponse,
+  ReleaseFriendActivity,
+  ReleaseStats,
   Track,
   TrackReview,
   Review,
   SearchResult,
   List,
+  User,
 } from '@/types'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000'
@@ -38,7 +44,25 @@ async function fetchJson<T>(path: string): Promise<T> {
   return payload.data as T
 }
 
-async function fetchEnvelope<T>(path: string): Promise<PaginatedEnvelope<T>> {
+async function fetchCachedJson<T>(path: string, revalidateSeconds: number): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}/api${path}`, {
+    headers: buildHeaders(),
+    credentials: 'include',
+    next: { revalidate: revalidateSeconds },
+  })
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  const payload = await response.json()
+  return payload.data as T
+}
+
+async function fetchEnvelope<
+  T,
+  TEnvelope extends PaginatedEnvelope<T> = PaginatedEnvelope<T>,
+>(path: string): Promise<TEnvelope> {
   const response = await fetch(`${API_BASE_URL}/api${path}`, {
     headers: buildHeaders(),
     cache: 'no-store',
@@ -49,13 +73,14 @@ async function fetchEnvelope<T>(path: string): Promise<PaginatedEnvelope<T>> {
     throw new Error(`Request failed with status ${response.status}`)
   }
 
-  return (await response.json()) as PaginatedEnvelope<T>
+  return (await response.json()) as TEnvelope
 }
 
 export function getApiAssetFallback(seed: string): string {
+  const safeSeed = seed || 'default'
   const hues = ['from-[#ff7b54]', 'from-[#2a9d8f]', 'from-[#264653]', 'from-[#e76f51]']
   const secondary = ['to-[#f4d35e]', 'to-[#84a59d]', 'to-[#8ecae6]', 'to-[#f7b267]']
-  const index = Math.abs(seed.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)) % hues.length
+  const index = Math.abs(safeSeed.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)) % hues.length
   return `${hues[index]} ${secondary[index]}`
 }
 
@@ -64,7 +89,62 @@ export async function getTopReleases(type?: string, limit = 10): Promise<ChartRe
   if (type) params.set('type', type)
 
   try {
-    return await fetchJson<ChartResponse>(`/charts/top-releases?${params.toString()}`)
+    return await fetchCachedJson<ChartResponse>(`/charts/top-releases?${params.toString()}`, 60)
+  } catch {
+    return null
+  }
+}
+
+export async function getTrendingReleases(type?: string, limit = 10): Promise<ChartResponse | null> {
+  const params = new URLSearchParams({ limit: String(limit) })
+  if (type) params.set('type', type)
+
+  try {
+    return await fetchCachedJson<ChartResponse>(`/charts/trending?${params.toString()}`, 30)
+  } catch {
+    return null
+  }
+}
+
+export async function getPopularReleases(type?: string, limit = 10, offset = 0): Promise<ChartResponse | null> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  if (type) params.set('type', type)
+
+  try {
+    return await fetchCachedJson<ChartResponse>(`/releases/popular?${params.toString()}`, 30)
+  } catch {
+    return null
+  }
+}
+
+export async function getReleases(filters: ReleaseCatalogFilters = {}): Promise<ReleaseCatalogResponse | null> {
+  const params = new URLSearchParams()
+  if (filters.query) params.set('q', filters.query)
+  if (filters.genre) params.set('genre', filters.genre)
+  if (filters.decade) params.set('decade', filters.decade)
+  if (filters.year !== undefined) {
+    params.set('yearFrom', String(filters.year))
+    params.set('yearTo', String(filters.year))
+  }
+  if (filters.yearFrom !== undefined) params.set('yearFrom', String(filters.yearFrom))
+  if (filters.yearTo !== undefined) params.set('yearTo', String(filters.yearTo))
+  if (filters.ratingMin !== undefined) params.set('ratingMin', String(filters.ratingMin))
+  if (filters.ratingMax !== undefined) params.set('ratingMax', String(filters.ratingMax))
+  if (filters.sort) params.set('sort', filters.sort)
+  if (filters.type) params.set('type', filters.type)
+  if (filters.limit !== undefined) params.set('limit', String(filters.limit))
+  if (filters.offset !== undefined) params.set('offset', String(filters.offset))
+
+  try {
+    return await fetchEnvelope<Release, ReleaseCatalogResponse>(`/releases?${params.toString()}`)
+  } catch {
+    return null
+  }
+}
+
+export async function getHomepageData(): Promise<HomepageData | null> {
+  try {
+    return await fetchCachedJson<HomepageData>('/home', 30)
   } catch {
     return null
   }
@@ -86,9 +166,9 @@ export function getDynamicListDefinitions(): DynamicListDefinition[] {
     {
       slug: 'popular-this-week',
       title: 'Popular This Week',
-      description: 'The records showing up most often in the current week of reviews and discussion.',
+      description: 'The releases generating the strongest weighted mix of logs, reviews, ratings, and likes this week.',
       releaseType: 'ALL',
-      source: 'recent_reviews',
+      source: 'trending',
       accent: 'from-[#f4d35e] to-[#8ecae6]',
       limit: 250,
       section: 'core',
@@ -97,9 +177,9 @@ export function getDynamicListDefinitions(): DynamicListDefinition[] {
     {
       slug: 'recently-liked',
       title: 'Recently Liked',
-      description: 'Releases gathering the most review love in the latest stretch of activity.',
+      description: 'Releases collecting the most listener likes in the last seven days.',
       releaseType: 'ALL',
-      source: 'recent_likes',
+      source: 'recent_release_likes',
       accent: 'from-[#8ecae6] to-[#2a9d8f]',
       limit: 250,
       section: 'core',
@@ -284,9 +364,17 @@ export async function getOfficialListData(definition: DynamicListDefinition, lim
 
   const resolvedLimit = Math.min(limit, definition.limit)
   try {
-    return await fetchJson<ChartResponse>(`/charts/official/${definition.slug}?limit=${resolvedLimit}`)
+    return await fetchCachedJson<ChartResponse>(`/charts/official/${definition.slug}?limit=${resolvedLimit}`, 60)
   } catch {
     return null
+  }
+}
+
+export async function getOfficialListPreviews(limit = 4): Promise<Record<string, ChartResponse>> {
+  try {
+    return await fetchCachedJson<Record<string, ChartResponse>>(`/charts/official-previews?limit=${Math.min(limit, 12)}`, 60)
+  } catch {
+    return {}
   }
 }
 
@@ -324,6 +412,14 @@ export async function getRelease(id: string): Promise<Release | null> {
   }
 }
 
+export async function getReleaseStats(id: string): Promise<ReleaseStats | null> {
+  try {
+    return await fetchCachedJson<ReleaseStats>(`/releases/${id}/stats`, 30)
+  } catch {
+    return null
+  }
+}
+
 export async function getTrack(id: string): Promise<Track | null> {
   try {
     return await fetchJson<Track>(`/tracks/${id}`)
@@ -344,7 +440,7 @@ export async function getReleaseReviews(
   id: string,
   limit = 8,
   offset = 0,
-  options?: { sort?: 'recent' | 'oldest' | 'popular'; filter?: 'all' | 'diary' | 'standalone' },
+  options?: { sort?: 'recent' | 'oldest' | 'popular' | 'following'; filter?: 'all' | 'diary' | 'standalone' },
 ): Promise<PaginatedEnvelope<Review> | null> {
   try {
     const params = new URLSearchParams({
@@ -363,6 +459,22 @@ export async function getReleaseReviews(
     return await fetchEnvelope<Review>(`/releases/${id}/reviews?${params.toString()}`)
   } catch {
     return null
+  }
+}
+
+export async function getReleaseFriends(id: string): Promise<ReleaseFriendActivity[]> {
+  try {
+    return await fetchJson<ReleaseFriendActivity[]>(`/releases/${id}/friends`)
+  } catch {
+    return []
+  }
+}
+
+export async function getSimilarReleases(id: string, limit = 6): Promise<Release[]> {
+  try {
+    return await fetchCachedJson<Release[]>(`/releases/${id}/similar?limit=${limit}`, 60)
+  } catch {
+    return []
   }
 }
 
@@ -387,9 +499,9 @@ export async function getReleaseLogs(id: string, limit = 30, offset = 0): Promis
   }
 }
 
-export async function getReleaseLists(id: string, limit = 30, offset = 0): Promise<PaginatedEnvelope<List> | null> {
+export async function getReleaseLists(id: string, limit = 30, offset = 0, sort: 'recent' | 'popular' = 'recent'): Promise<PaginatedEnvelope<List> | null> {
   try {
-    return await fetchEnvelope<List>(`/releases/${id}/lists?limit=${limit}&offset=${offset}`)
+    return await fetchEnvelope<List>(`/releases/${id}/lists?limit=${limit}&offset=${offset}&sort=${sort}`)
   } catch {
     return null
   }
@@ -411,9 +523,116 @@ export async function getRecentReviews(limit = 12, offset = 0): Promise<Paginate
   }
 }
 
+export async function getPopularReviews(timeframe = 'week', page = 1, limit = 20): Promise<PaginatedEnvelope<Review> | null> {
+  try {
+    return await fetchEnvelope<Review>(`/reviews/popular?timeframe=${timeframe}&page=${page}&limit=${limit}`)
+  } catch {
+    return null
+  }
+}
+
 export async function getRecentDiaryEntries(limit = 12, offset = 0): Promise<PaginatedEnvelope<DiaryEntry> | null> {
   try {
     return await fetchEnvelope<DiaryEntry>(`/diary/recent?limit=${limit}&offset=${offset}`)
+  } catch {
+    return null
+  }
+}
+
+export async function toggleReleaseLike(releaseId: string): Promise<{ liked: boolean }> {
+  const { addReleaseLike, removeReleaseLike } = await import('@/lib/auth-api')
+  try {
+    await addReleaseLike(releaseId)
+    return { liked: true }
+  } catch {
+    await removeReleaseLike(releaseId)
+    return { liked: false }
+  }
+}
+
+export async function toggleWantToHear(releaseId: string): Promise<{ wantToHear: boolean }> {
+  const { addWantToHear, removeWantToHear } = await import('@/lib/auth-api')
+  try {
+    await addWantToHear(releaseId)
+    return { wantToHear: true }
+  } catch {
+    await removeWantToHear(releaseId)
+  }
+  return { wantToHear: false }
+}
+
+export async function getPopularLists(limit = 6): Promise<List[]> {
+  try {
+    const envelope = await fetchEnvelope<List>(`/lists/popular?sort=popular&limit=${limit}`)
+    return envelope.data || []
+  } catch {
+    return []
+  }
+}
+
+export async function getPopularMembers(limit = 5, page = 1): Promise<{ data: User[]; total: number }> {
+  try {
+    const offset = (page - 1) * limit
+    const envelope = await fetchEnvelope<User>(`/users/directory?sort=popular&limit=${limit}&offset=${offset}`)
+    return { data: envelope.data || [], total: envelope.pagination?.total || 0 }
+  } catch {
+    return { data: [], total: 0 }
+  }
+}
+
+export interface ReviewLikerUser extends User {
+  rating?: number | null
+  isLikedRelease?: boolean
+  hasReview?: boolean
+}
+
+type ReviewLikesRelease = Pick<Release, 'id' | 'title' | 'releaseDate' | 'artworkUrl' | 'artist' | 'counts'> & {
+  coverArtUrl?: string | null
+  _count?: {
+    diaryEntries?: number
+    listItems?: number
+    likes?: number
+  }
+}
+
+export interface ReviewLikersData {
+  review: {
+    id: string
+    content: string
+    createdAt: string
+    likeCount: number
+    user: {
+      id: string
+      username: string
+      displayName: string
+      avatarUrl?: string | null
+    }
+    release: ReviewLikesRelease
+    rating?: {
+      id: string
+      value: number
+    } | null
+  }
+  likers: ReviewLikerUser[]
+  pagination: {
+    page: number
+    limit: number
+    total: number
+    totalPages: number
+  }
+}
+
+export async function getReviewLikesDetails(reviewId: string, page = 1, limit = 25): Promise<ReviewLikersData | null> {
+  try {
+    return await fetchJson<ReviewLikersData>(`/reviews/${reviewId}/likes?page=${page}&limit=${limit}`)
+  } catch {
+    return null
+  }
+}
+
+export async function getReviewLikesByUserAndRelease(username: string, release: string, page = 1, limit = 25): Promise<ReviewLikersData | null> {
+  try {
+    return await fetchJson<ReviewLikersData>(`/reviews/by-user-release/likes?username=${encodeURIComponent(username)}&release=${encodeURIComponent(release)}&page=${page}&limit=${limit}`)
   } catch {
     return null
   }

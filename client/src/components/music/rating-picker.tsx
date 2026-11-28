@@ -58,7 +58,7 @@ export function RatingPicker({ value, loadingValue = null, onRate, onClear, clas
     <div className={className}>
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-sm text-white/62">Your rating</p>
-        <div className={hoveredRating !== null ? 'rounded-full border border-[#8ecae6]/35 bg-[#8ecae6]/12 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#c8f1ff]' : value ? 'rounded-full border border-[#f4d35e]/30 bg-[#f4d35e]/12 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#f8e7a2]' : 'rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-white/45'}>
+        <div className={hoveredRating !== null ? 'rounded-full border border-[#8ecae6]/35 bg-[#8ecae6]/12 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#c8f1ff]' : value ? 'rounded-full border border-[#f0b429]/30 bg-[#f0b429]/12 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#f8e7a2]' : 'rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-white/45'}>
           {ratingSummaryLabel}
         </div>
       </div>
@@ -79,7 +79,7 @@ export function RatingPicker({ value, loadingValue = null, onRate, onClear, clas
             className="pointer-events-none absolute inset-0 overflow-hidden transition-[width] duration-150 ease-out"
             style={{ width: displayedWidth }}
           >
-            <div className={hoveredRating !== null ? 'flex gap-1 text-[#8ecae6]' : 'flex gap-1 text-[#f4d35e]'}>
+            <div className={hoveredRating !== null ? 'flex gap-1 text-[#8ecae6]' : 'flex gap-1 text-[#f0b429]'}>
               {Array.from({ length: 5 }, (_, index) => (
                 <Star key={`fill-${index}`} className="h-8 w-8 fill-current drop-shadow-[0_0_12px_rgba(244,211,94,0.2)] transition-all duration-150 ease-out" />
               ))}

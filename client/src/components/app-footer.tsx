@@ -1,77 +1,62 @@
 'use client'
 
 import Link from 'next/link'
-import { BrandMark, BrandWordmark } from '@/components/brand/brand-logo'
-import { useAuthStore } from '@/store/auth-store'
+import { Instagram, Twitter, Youtube, Music } from 'lucide-react'
 
-const primaryLinks = [
-  { href: '/explore', label: 'Explore' },
-  { href: '/releases', label: 'Releases' },
-  { href: '/reviews', label: 'Reviews' },
-  { href: '/lists', label: 'Lists' },
-  { href: '/activity', label: 'Activity' },
-]
-
-const guestLinks = [
-  { href: '/auth/login', label: 'Sign In' },
-  { href: '/auth/register', label: 'Create Account' },
-]
-
-const memberLinks = [
-  { href: '/profile', label: 'Profile' },
-  { href: '/notifications', label: 'Notifications' },
+const footerLinks = [
+  { href: '/explore', label: 'About' },
+  { href: '/profile', label: 'Pro' },
+  { href: '/explore', label: 'News' },
+  { href: '/explore', label: 'Apps' },
+  { href: '/explore', label: 'Year in Review' },
+  { href: '/explore', label: 'Gifts' },
+  { href: '/explore', label: 'Help' },
+  { href: '/explore', label: 'Terms' },
+  { href: '/explore', label: 'API' },
+  { href: '/explore', label: 'Contact' },
 ]
 
 export function AppFooter() {
-  const user = useAuthStore((state) => state.user)
-  const secondaryLinks = user ? memberLinks : guestLinks
-
   return (
-    <footer className="relative z-10 mt-20 px-4 pb-8 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl">
-        <div className="rounded-[1.75rem] border border-white/8 bg-[linear-gradient(180deg,rgba(11,13,18,0.72),rgba(11,13,18,0.92))] px-6 py-8 backdrop-blur-xl sm:px-8 sm:py-10">
-          <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-xl">
-              <div className="flex items-center gap-3">
-                <BrandMark className="h-8 w-auto shrink-0" />
-                <BrandWordmark className="text-xl font-bold tracking-[0.14em] text-white" />
-              </div>
-              <p className="mt-4 text-sm leading-7 text-white/54">
-                A social music platform for discovery, reviews, lists, listening history, and the people shaping your next play.
-              </p>
-            </div>
+    <footer className="relative z-10 bg-[#14181c] border-t border-white/10 pt-8 pb-12">
+      <div className="mx-auto max-w-[950px] px-4 sm:px-6">
+        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          {/* Navigation Links */}
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold text-[#9ab]">
+            {footerLinks.map((link) => (
+              <Link
+                key={link.label}
+                href={link.href}
+                className="transition hover:text-white"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
 
-            <div className="flex flex-col gap-5 lg:items-end">
-              <nav className="flex flex-wrap gap-x-5 gap-y-3">
-                {primaryLinks.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="text-sm font-medium text-white/62 transition hover:text-white"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </nav>
-
-              <div className="flex flex-wrap gap-x-5 gap-y-3">
-                {secondaryLinks.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="text-sm font-medium text-white/42 transition hover:text-white/72"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
+          {/* Social Icons */}
+          <div className="flex items-center gap-4 text-[#9ab]">
+            <a href="https://twitter.com" target="_blank" rel="noreferrer" className="transition hover:text-white">
+              <Twitter className="h-4 w-4" />
+            </a>
+            <a href="https://instagram.com" target="_blank" rel="noreferrer" className="transition hover:text-white">
+              <Instagram className="h-4 w-4" />
+            </a>
+            <a href="https://youtube.com" target="_blank" rel="noreferrer" className="transition hover:text-white">
+              <Youtube className="h-4 w-4" />
+            </a>
+            <a href="https://tiktok.com" target="_blank" rel="noreferrer" className="transition hover:text-white">
+              <Music className="h-4 w-4" />
+            </a>
           </div>
+        </div>
 
-          <div className="mt-8 flex flex-col gap-3 border-t border-white/8 pt-5 text-xs uppercase tracking-[0.18em] text-white/32 sm:flex-row sm:items-center sm:justify-between">
-            <p>Built for music discovery and conversation</p>
-            <p>{new Date().getFullYear()} Zeማa</p>
-          </div>
+        {/* Copyright & Subtitle Line */}
+        <div className="mt-6 flex flex-col gap-2 border-t border-white/5 pt-4 text-[11px] text-[#678] sm:flex-row sm:items-center sm:justify-between">
+          <p>© Zeማa Limited. Made for music lovers in Ethiopia and worldwide.</p>
+          <p className="text-[10px] uppercase tracking-wider text-[#678]">
+            DATA FROM SPOTIFY & MUSICBRAINZ
+          </p>
         </div>
       </div>
     </footer>

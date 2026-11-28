@@ -13,10 +13,17 @@ export interface User {
     following?: number
     reviews?: number
     likedReleases?: number
+    diaryEntries?: number
   }
   isFollowing?: boolean
   isFollowedBy?: boolean
   isFriend?: boolean
+  recentActivity?: {
+    type: 'review' | 'diary'
+    text: string
+    targetUrl: string
+    createdAt: string
+  } | null
 }
 
 export interface ReviewComment {
@@ -65,6 +72,7 @@ export interface ReleaseCounts {
   ratings: number
   reviews: number
   logs: number
+  listeners?: number
   likes: number
   lists: number
 }
@@ -81,6 +89,42 @@ export interface ReleaseRatingBreakdown {
     value: number
     count: number
   }>
+}
+
+export interface ReleaseStats {
+  totalLogs: number
+  totalListeners: number
+  totalRatings: number
+  averageRating: number
+  ratingHistogram: Array<{
+    value: number
+    count: number
+  }>
+  totalReviews: number
+  totalLikes: number
+  memberRatingsThisWeek: number
+}
+
+export interface ReleaseFriendActivity {
+  user: User
+  listenedAt: string
+}
+
+export type ReleaseCatalogSort = 'popular' | 'popular-week' | 'popular-month' | 'popular-year' | 'recent' | 'recent-earliest' | 'rating' | 'rating-lowest' | 'name'
+
+export interface ReleaseCatalogFilters {
+  query?: string
+  genre?: string
+  decade?: string
+  year?: number
+  yearFrom?: number
+  yearTo?: number
+  ratingMin?: number
+  ratingMax?: number
+  sort?: ReleaseCatalogSort
+  type?: Release['type']
+  limit?: number
+  offset?: number
 }
 
 export interface TrackRatingBreakdown {
@@ -122,6 +166,7 @@ export interface Release {
   counts?: ReleaseCounts
   ranking?: ReleaseRanking | null
   ratingBreakdown?: ReleaseRatingBreakdown
+  stats?: ReleaseStats
   tracks?: Track[]
   userRating?: UserRatingSummary | null
   isLiked?: boolean
@@ -159,8 +204,10 @@ export interface Review {
   updatedAt: string
   user: User
   release: Release
+  rating?: { id?: string; value: number } | null
   likesCount: number
   isLiked?: boolean
+  reviewerLikedRelease?: boolean
   diaryEntryId?: string | null
   comments: ReviewComment[]
 }
@@ -193,6 +240,27 @@ export interface DiaryEntry {
   user?: User
   release: Release
   review?: Review | null
+  rating?: {
+    id: string
+    value: number
+    createdAt: string
+    updatedAt: string
+  } | null
+}
+
+export interface DiaryMonthGroup {
+  month: string
+  entries: DiaryEntry[]
+}
+
+export interface GroupedDiaryEnvelope {
+  success: boolean
+  data: DiaryMonthGroup[]
+  pagination: {
+    limit: number
+    hasMore: boolean
+    nextCursor: string | null
+  }
 }
 
 export interface ReleaseLogEntry {
@@ -241,7 +309,7 @@ export interface LikedReleaseItem {
 
 export interface NotificationItem {
   id: string
-  type: 'follow' | 'review_like' | 'review_comment' | 'list_like'
+  type: 'follow' | 'review_like' | 'review_comment' | 'list_like' | 'list_comment'
   createdAt: string
   text: string
   user: User
@@ -273,10 +341,19 @@ export interface List {
   user: User
   itemsCount: number
   likesCount?: number
+  commentsCount?: number
+  recentActivityBonus?: number
+  popularityScore?: number
   isLiked?: boolean
   items?: ListItem[]
   comments?: ListComment[]
   previewReleases?: Release[]
+}
+
+export type ListDiscoverySort = 'popular' | 'recent' | 'network'
+
+export interface RankedListEnvelope extends PaginatedEnvelope<List> {
+  sort: ListDiscoverySort
 }
 
 export interface SearchResult {
@@ -297,12 +374,83 @@ export interface ChartItem {
   rank: number
   averageRating: number
   ratingCount: number
+  weightedScore?: number
+  popularityScore?: number
+  trendingScore?: number
+  activityCount?: number
+  uniqueUsers?: number
+  logsThisWeek?: number
+  ratingsThisWeek?: number
+  reviewsThisWeek?: number
+  likesThisWeek?: number
 }
 
 export interface ChartResponse {
   items: ChartItem[]
   total: number
   type: string
+  minimumRatings?: number
+}
+
+export interface HomepageData {
+  trending: ChartResponse
+  albums: ChartResponse
+  songs: ChartResponse
+  recentReviews: Review[]
+  stats?: {
+    diaryEntries: number
+    reviews: number
+    lists: number
+    members: number
+  }
+  generatedAt: string
+}
+
+export interface ActivityItem {
+  id: string
+  type: 'REVIEW' | 'LOG' | 'RATING' | 'LIST_CREATE' | 'LIST_LIKE' | 'REVIEW_LIKE' | 'RELEASE_LIKE' | 'FOLLOW' | 'WATCHLIST_ADD'
+  createdAt: string
+  actor: User
+  subjectUser: User | null
+  release: Release | null
+  review: {
+    id: string
+    content: string
+    createdAt: string
+    updatedAt: string
+    diaryEntryId: string | null
+    likesCount: number
+    commentsCount: number
+  } | null
+  list: List | null
+  artist: Artist | null
+  ratingValue: number | null
+}
+
+export type ActivityFilter = 'all' | 'reviews' | 'ratings' | 'lists' | 'likes'
+
+export interface ActivityFeedEnvelope {
+  success: boolean
+  data: ActivityItem[]
+  pagination: {
+    limit: number
+    hasMore: boolean
+    nextCursor: string | null
+  }
+}
+
+export interface RecentFriendRelease {
+  release: Release
+  users: User[]
+  listenedAt: string
+}
+
+export interface HomeDashboardData {
+  popularThisWeek: ChartResponse
+  justReviewed: Review[]
+  popularReviews: Review[]
+  recentByFriends: RecentFriendRelease[]
+  generatedAt: string
 }
 
 export interface DynamicListDefinition {
@@ -310,7 +458,7 @@ export interface DynamicListDefinition {
   title: string
   description: string
   releaseType: 'ALBUM' | 'EP' | 'SINGLE' | 'MIXTAPE' | 'ALL'
-  source: 'chart' | 'recent_reviews' | 'recent_likes'
+  source: 'chart' | 'trending' | 'recent_release_likes'
   accent: string
   limit: number
   section: 'core' | 'genre' | 'region'
@@ -327,6 +475,7 @@ export interface Profile extends User {
     reviews: number
     ratings: number
     diaryEntries: number
+    thisYearDiaryEntries?: number
     lists: number
     wantToHear: number
     followers?: number
@@ -373,5 +522,18 @@ export interface PaginatedEnvelope<T> {
     limit: number
     total: number
     totalPages: number
+  }
+}
+
+export interface ReleaseCatalogResponse extends PaginatedEnvelope<Release> {
+  filters: {
+    query: string | null
+    genre: string | null
+    yearFrom: number | null
+    yearTo: number | null
+    ratingMin: number | null
+    ratingMax: number | null
+    sort: ReleaseCatalogSort
+    type: Release['type'] | null
   }
 }

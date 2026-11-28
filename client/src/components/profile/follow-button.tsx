@@ -34,8 +34,8 @@ export function FollowButton({ userId, initialIsFollowing, onRelationshipChange 
       onClick={handleClick}
       disabled={pending}
       className={isFollowing
-        ? 'inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08] disabled:opacity-70'
-        : 'inline-flex items-center gap-2 rounded-full bg-[#f4d35e] px-5 py-3 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:opacity-70'}
+        ? 'inline-flex items-center gap-2 rounded border border-white/12 bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08] disabled:opacity-70'
+        : 'inline-flex items-center gap-2 rounded bg-[#00c030] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#00a629] disabled:opacity-70'}
     >
       {pending ? <BrandLoader className="h-4 w-auto" /> : isFollowing ? <UserRoundCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
       {isFollowing ? 'Following' : 'Follow'}

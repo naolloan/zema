@@ -166,18 +166,18 @@ export function AuthForm({ mode }: AuthFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-[2rem] border border-white/10 bg-white/[0.04] p-8">
+    <form onSubmit={handleSubmit} className="z-auth-panel space-y-5 p-6 sm:p-8">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#f4d35e]">
-          {isRegister ? 'Create Account' : 'Welcome Back'}
+        <p className="z-kicker">
+          {isRegister ? 'Create account' : 'Welcome back'}
         </p>
         <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white">
-          {isRegister ? 'Claim your corner of the catalog.' : 'Sign in and pick up where you left off.'}
+          {isRegister ? 'Start your listening record.' : 'Return to your music.'}
         </h1>
         <p className="mt-4 text-white/64">
           {isRegister
-            ? 'Create a profile, track your listening, and start building likes, curated favorites, lists, and reviews.'
-            : 'Use your account to access your profile, diary, ratings, and listening history.'}
+            ? 'Keep a diary, rate releases, write reviews, and make lists.'
+            : 'Sign in to access your diary, ratings, reviews, and lists.'}
         </p>
       </div>
 
@@ -186,7 +186,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           {googleEnabled ? (
             <a
               href={getGoogleAuthUrl()}
-              className="inline-flex h-12 w-full items-center justify-center rounded-full border border-white/14 bg-white/[0.04] px-6 text-sm font-semibold text-white transition hover:border-white/22 hover:bg-white/[0.08]"
+              className="inline-flex h-12 w-full items-center justify-center rounded-md border border-white/14 bg-white/[0.04] px-6 text-sm font-semibold text-white transition hover:border-white/22 hover:bg-white/[0.08]"
             >
               Continue with Google
             </a>
@@ -194,7 +194,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           {spotifyEnabled ? (
             <a
               href={getSpotifyAuthUrl()}
-              className="inline-flex h-12 w-full items-center justify-center rounded-full border border-[#1db954]/24 bg-[#1db954]/12 px-6 text-sm font-semibold text-[#d8ffe6] transition hover:border-[#1db954]/38 hover:bg-[#1db954]/18"
+              className="inline-flex h-12 w-full items-center justify-center rounded-md border border-[#1db954]/24 bg-[#1db954]/12 px-6 text-sm font-semibold text-[#d8ffe6] transition hover:border-[#1db954]/38 hover:bg-[#1db954]/18"
             >
               Continue with Spotify
             </a>
@@ -208,7 +208,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           placeholder={isRegister ? 'Email' : 'Email or username'}
           value={form.email}
           onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-          className="h-12 rounded-2xl border-white/10 bg-white/8 text-black placeholder:text-white/36"
+          className="z-input h-12 border-white/10 bg-[#14181c] text-white placeholder:text-white/36 focus:border-[#00c030]"
           required
         />
         {isRegister ? (
@@ -217,7 +217,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             placeholder="Username"
             value={form.username}
             onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
-            className="h-12 rounded-2xl border-white/10 bg-white/8 text-black placeholder:text-white/36"
+            className="z-input h-12 border-white/10 bg-[#14181c] text-white placeholder:text-white/36 focus:border-[#00c030]"
             required
             />
             {usernameStatus.state !== 'idle' ? (
@@ -240,14 +240,14 @@ export function AuthForm({ mode }: AuthFormProps) {
             placeholder="Display name"
             value={form.displayName}
             onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
-            className="h-12 rounded-2xl border-white/10 bg-white/8 text-black placeholder:text-white/36"
+            className="z-input h-12 border-white/10 bg-[#14181c] text-white placeholder:text-white/36 focus:border-[#00c030]"
           />
         ) : null}
         <PasswordInput
           placeholder="Password"
           value={form.password}
           onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
-          className="h-12 rounded-2xl border-white/10 bg-white/8 text-black placeholder:text-white/36"
+          className="z-input h-12 border-white/10 bg-[#14181c] text-white placeholder:text-white/36 focus:border-[#00c030]"
           required
         />
         {isRegister ? (
@@ -255,7 +255,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             placeholder="Short bio (optional)"
             value={form.bio}
             onChange={(event) => setForm((current) => ({ ...current, bio: event.target.value }))}
-            className="min-h-[120px] w-full rounded-[1.25rem] border border-white/10 bg-white/8 px-4 py-3 text-sm text-black placeholder:text-white/36 outline-none transition focus:border-white/20"
+            className="z-input min-h-[120px] w-full border border-white/10 bg-[#14181c] px-4 py-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-[#00c030]"
           />
         ) : null}
       </div>
@@ -276,7 +276,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           type="button"
           onClick={handleResendVerification}
           disabled={resending}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-6 text-sm font-semibold text-white transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-70"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md border border-white/12 bg-white/[0.03] px-6 text-sm font-semibold text-white transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-70"
         >
           {resending ? <BrandLoader className="h-4 w-auto" /> : null}
           Resend verification email
@@ -286,7 +286,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       <button
         type="submit"
         disabled={loading || (isRegister && usernameStatus.state === 'checking')}
-        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#f4d35e] px-6 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
+        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[#00c030] px-6 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629] disabled:cursor-not-allowed disabled:opacity-70"
       >
         {loading ? <BrandLoader className="h-4 w-auto" /> : null}
         {isRegister ? 'Create account' : 'Sign in'}
@@ -294,7 +294,7 @@ export function AuthForm({ mode }: AuthFormProps) {
 
       <p className="text-sm text-white/56">
         {isRegister ? 'Already have an account?' : 'Need an account?'}{' '}
-        <Link href={isRegister ? '/auth/login' : '/auth/register'} className="text-[#f4d35e] transition hover:text-[#ffe082]">
+        <Link href={isRegister ? '/auth/login' : '/auth/register'} className="text-[#40bcf4] transition hover:text-white">
           {isRegister ? 'Sign in' : 'Register'}
         </Link>
       </p>

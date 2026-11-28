@@ -48,10 +48,10 @@ export default function ResetPasswordPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-[2rem] border border-white/10 bg-white/[0.04] p-8">
+      <form onSubmit={handleSubmit} className="z-auth-panel space-y-5 p-6 sm:p-8">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#8ecae6]">Choose A New Password</p>
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white">Set your new password.</h1>
+          <p className="z-kicker text-[#8ecae6]">New password</p>
+          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white">Choose a new password.</h1>
           <p className="mt-4 text-white/64">Use a password you haven&apos;t used before.</p>
         </div>
 
@@ -65,14 +65,14 @@ export default function ResetPasswordPage() {
           placeholder="New password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="h-12 rounded-2xl border-white/10 bg-white/8 text-black placeholder:text-white/36"
+          className="z-input h-12 border-white/10 bg-white/8 text-black placeholder:text-white/36"
           required
         />
         <PasswordInput
           placeholder="Confirm new password"
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
-          className="h-12 rounded-2xl border-white/10 bg-white/8 text-black placeholder:text-white/36"
+          className="z-input h-12 border-white/10 bg-white/8 text-black placeholder:text-white/36"
           required
         />
 
@@ -81,7 +81,7 @@ export default function ResetPasswordPage() {
         <button
           type="submit"
           disabled={loading || !token}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#f4d35e] px-6 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[#f4d35e] px-6 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:cursor-not-allowed disabled:opacity-70"
         >
           {loading ? <BrandLoader className="h-4 w-auto" /> : null}
           Reset password

@@ -6,7 +6,7 @@ export default function Loading() {
       <div className="flex flex-col items-center gap-4 text-center text-white">
         <BrandLoader className="h-10 w-auto" withGlow />
         <div>
-          <BrandWordmark className="text-xl font-bold tracking-[0.14em] text-white" />
+          <BrandWordmark className="text-xl text-white" />
           <p className="mt-2 text-sm text-white/58">Loading the next page...</p>
         </div>
       </div>

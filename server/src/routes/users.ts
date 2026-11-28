@@ -6,6 +6,7 @@ const router = Router();
 
 router.get('/check-username', optionalAuth, userController.checkUsernameAvailability);
 router.get('/search', optionalAuth, userController.searchUsers);
+router.get('/directory', optionalAuth, userController.getMemberDirectory);
 router.get('/me', authenticateToken, userController.getProfile);
 router.get('/me/notifications', authenticateToken, userController.getMyNotifications);
 router.post('/me/notifications/read', authenticateToken, userController.markNotificationsRead);

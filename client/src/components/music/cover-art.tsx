@@ -14,7 +14,7 @@ export function CoverArt({ title, artworkUrl, className }: CoverArtProps) {
       <img
         src={artworkUrl}
         alt={`${title} cover art`}
-        className={cn('aspect-square w-full rounded-[1.5rem] object-cover shadow-2xl shadow-black/20', className)}
+        className={cn('aspect-square w-full rounded-md object-cover', className)}
       />
     )
   }
@@ -22,12 +22,12 @@ export function CoverArt({ title, artworkUrl, className }: CoverArtProps) {
   return (
     <div
       className={cn(
-        'aspect-square w-full rounded-[1.5rem] bg-gradient-to-br p-[1px] shadow-2xl shadow-black/20',
+        'aspect-square w-full rounded-md bg-white/10 p-px',
         getApiAssetFallback(title),
         className,
       )}
     >
-      <div className="flex h-full w-full items-center justify-center rounded-[calc(1.5rem-1px)] bg-[#171a20] text-white/74">
+      <div className="flex h-full w-full items-center justify-center rounded-[calc(0.375rem-1px)] bg-[#151a21] text-white/60">
         <BrandMark className="h-12 w-auto opacity-95" />
       </div>
     </div>

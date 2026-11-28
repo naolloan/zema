@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Crown, Heart, LibraryBig, Radio, Star } from 'lucide-react'
+import { Heart, LibraryBig, Radio, Star } from 'lucide-react'
 import type { Release } from '@/types'
 import { ArtistCreditLine } from './artist-credit-line'
-import { CoverArt } from './cover-art'
-import { ReleaseQuickMenu } from './release-quick-menu'
+import { PosterCard } from './poster-card'
+import { LogModal } from './log-modal'
 
 interface ReleaseCardProps {
   release: Release
@@ -57,6 +57,7 @@ function StatPill({
 
 export function ReleaseCard({ release, eyebrow }: ReleaseCardProps) {
   const [localRelease, setLocalRelease] = useState(release)
+  const [logModalOpen, setLogModalOpen] = useState(false)
 
   useEffect(() => {
     setLocalRelease(release)
@@ -65,42 +66,39 @@ export function ReleaseCard({ release, eyebrow }: ReleaseCardProps) {
   const chartLabel = localRelease.ranking ? `#${localRelease.ranking.rank}` : eyebrow?.startsWith('#') ? eyebrow : null
 
   return (
-    <div className="group relative overflow-visible rounded-[2rem] border border-white/10 bg-[radial-gradient(circle_at_top_left,_rgba(244,211,94,0.16),_transparent_26%),linear-gradient(180deg,_rgba(255,255,255,0.08),_rgba(255,255,255,0.04))] p-4 shadow-[0_18px_50px_rgba(0,0,0,0.18)] transition hover:-translate-y-1 hover:border-[#f4d35e]/28 hover:shadow-[0_24px_70px_rgba(0,0,0,0.26)]">
-      <div className="absolute right-4 top-4 z-20">
-        <ReleaseQuickMenu release={localRelease} onReleaseChange={setLocalRelease} />
-      </div>
-
-      <div className="space-y-4">
-        <Link href={`/releases/${localRelease.id}`} className="block">
-          <CoverArt title={localRelease.title} artworkUrl={localRelease.artworkUrl} />
-        </Link>
+    <div className="z-card group relative overflow-visible p-3 transition">
+      <div className="space-y-3">
+        <PosterCard
+          release={localRelease}
+          eyebrow={chartLabel || eyebrow}
+          showDetails={false}
+          onLogClick={() => setLogModalOpen(true)}
+          onReleaseChange={setLocalRelease}
+        />
         <div className="space-y-2">
-          {eyebrow ? (
-            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-[#f4d35e]">{eyebrow}</p>
-          ) : null}
           <div>
             <Link href={`/releases/${localRelease.id}`} className="block">
-              <h3 className="text-lg font-semibold text-white transition group-hover:text-[#ffe082]">{localRelease.title}</h3>
+              <h3 className="truncate text-base font-bold text-white transition group-hover:text-[#40bcf4]">{localRelease.title}</h3>
             </Link>
-            <ArtistCreditLine credits={localRelease.artistCredits} />
+            <ArtistCreditLine credits={localRelease.artistCredits} className="truncate text-xs text-[#89a]" />
           </div>
-          <div className="flex items-center justify-between text-sm text-white/60">
-            <span className="rounded-full bg-[#111318]/75 px-3 py-1 text-[0.72rem] uppercase tracking-[0.18em] text-[#8ecae6]">{localRelease.type}</span>
+          <div className="flex items-center justify-between text-xs text-[#678]">
+            <span className="font-semibold uppercase tracking-wider text-[#40bcf4]">{localRelease.type}</span>
             {typeof localRelease.averageRating === 'number' ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#f4d35e]/16 px-2.5 py-1 text-white">
-                <Star className="h-3.5 w-3.5 fill-current text-[#f4d35e]" />
+              <span className="inline-flex items-center gap-1 text-white font-semibold">
+                <Star className="h-3.5 w-3.5 fill-current text-[#f0b429]" />
                 {localRelease.averageRating.toFixed(1)}
               </span>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-3 rounded-[1rem] border border-white/8 bg-[#0f141d]/78 px-3 py-2 text-xs font-semibold">
-            <StatPill label="Logs" value={formatCompactCount(localRelease.counts?.logs || 0)} icon={<Radio className="h-3.5 w-3.5 text-[#48c774]" />} href={`/releases/${localRelease.id}?panel=logs&view=details`} />
-            <StatPill label="Lists" value={formatCompactCount(localRelease.counts?.lists || 0)} icon={<LibraryBig className="h-3.5 w-3.5 text-[#7cc6ff]" />} href={`/releases/${localRelease.id}?panel=lists&view=details`} />
-            <StatPill label="Likes" value={formatCompactCount(localRelease.counts?.likes || 0)} icon={<Heart className="h-3.5 w-3.5 fill-current text-[#ff7b54]" />} href={`/releases/${localRelease.id}?panel=likes&view=details`} />
-            {chartLabel ? <StatPill label="Top 250 Rank" value={chartLabel} icon={<Crown className="h-3.5 w-3.5 text-[#f4d35e]" />} href={`/releases/${localRelease.id}`} /> : null}
+          <div className="flex flex-wrap items-center gap-3 border-t border-white/8 pt-2.5 text-xs font-semibold">
+            <StatPill label="Logs" value={formatCompactCount(localRelease.counts?.logs || 0)} icon={<Radio className="h-3.5 w-3.5 text-[#00c030]" />} href={`/releases/${localRelease.id}?panel=logs&view=details`} />
+            <StatPill label="Lists" value={formatCompactCount(localRelease.counts?.lists || 0)} icon={<LibraryBig className="h-3.5 w-3.5 text-[#40bcf4]" />} href={`/releases/${localRelease.id}?panel=lists&view=details`} />
+            <StatPill label="Likes" value={formatCompactCount(localRelease.counts?.likes || 0)} icon={<Heart className="h-3.5 w-3.5 fill-current text-[#ff8000]" />} href={`/releases/${localRelease.id}?panel=likes&view=details`} />
           </div>
         </div>
       </div>
+      <LogModal isOpen={logModalOpen} onClose={() => setLogModalOpen(false)} initialRelease={localRelease} />
     </div>
   )
 }

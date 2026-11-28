@@ -1,0 +1,250 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { X, Headphones, Heart, Star, Search } from 'lucide-react'
+import type { Release } from '@/types'
+import { CoverArt } from './cover-art'
+import { ArtistCreditLine } from './artist-credit-line'
+import { RatingPicker } from './rating-picker'
+import { searchMusic, toggleReleaseLike } from '@/lib/music-api'
+import { createDiaryEntry, createReview } from '@/lib/auth-api'
+import { useAuthStore } from '@/store/auth-store'
+
+interface LogModalProps {
+  isOpen: boolean
+  onClose: () => void
+  initialRelease?: Release | null
+  onLogged?: () => void
+}
+
+export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModalProps) {
+  const user = useAuthStore((state) => state.user)
+  const [selectedRelease, setSelectedRelease] = useState<Release | null>(initialRelease || null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<Release[]>([])
+  const [searching, setSearching] = useState(false)
+
+  // Log state
+  const [listenedAt, setListenedAt] = useState<string>(new Date().toISOString().split('T')[0])
+  const [rating, setRating] = useState<number>(initialRelease?.userRating?.value || 0)
+  const [isLiked, setIsLiked] = useState<boolean>(Boolean(initialRelease?.isLiked))
+  const [reviewContent, setReviewContent] = useState('')
+  const [isReListen, setIsReListen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (initialRelease) {
+      setSelectedRelease(initialRelease)
+      setRating(initialRelease.userRating?.value || 0)
+      setIsLiked(Boolean(initialRelease.isLiked))
+    }
+  }, [initialRelease])
+
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchResults([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      setSearching(true)
+      try {
+        const res = await searchMusic(searchQuery, 'release')
+        setSearchResults(res?.releases || [])
+      } catch (err) {
+        console.error(err)
+      } finally {
+        setSearching(false)
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  if (!isOpen) return null
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!selectedRelease || !user || submitting) return
+    setSubmitting(true)
+
+    try {
+      // 1. Create Diary entry
+      await createDiaryEntry({
+        releaseId: selectedRelease.id,
+        listenedAt: new Date(listenedAt).toISOString(),
+        notes: isReListen ? '[Re-listened] ' : undefined,
+      })
+
+      // 2. Create review if review text written
+      if (reviewContent.trim()) {
+        await createReview({
+          releaseId: selectedRelease.id,
+          content: reviewContent.trim(),
+        })
+      }
+
+      // 3. Like release if toggled
+      if (isLiked !== Boolean(selectedRelease.isLiked)) {
+        await toggleReleaseLike(selectedRelease.id)
+      }
+
+      onLogged?.()
+      onClose()
+    } catch (err) {
+      console.error('Failed to log release:', err)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div className="z-panel relative w-full max-w-xl overflow-hidden border border-white/10 bg-[#1f2b38] p-6 shadow-2xl">
+        {/* Close Button */}
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute right-4 top-4 rounded-full p-1 text-white/50 transition hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-5 w-5" />
+        </button>
+
+        <div className="flex items-center gap-2 border-b border-white/10 pb-4">
+          <Headphones className="h-5 w-5 text-[#00c030]" />
+          <h2 className="text-xl font-bold text-white">I LISTENED TO...</h2>
+        </div>
+
+        {/* Release Selection / Search if no initial release */}
+        {!selectedRelease ? (
+          <div className="mt-4 space-y-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-white/40" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search album or single title..."
+                className="z-input h-11 w-full bg-[#14181c] pl-10 pr-4 text-sm text-white placeholder-white/40 outline-none focus:ring-1 focus:ring-[#00c030]"
+              />
+            </div>
+
+            {searching ? (
+              <p className="text-xs text-white/50">Searching releases...</p>
+            ) : searchResults.length > 0 ? (
+              <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                {searchResults.map((rel) => (
+                  <button
+                    key={rel.id}
+                    type="button"
+                    onClick={() => setSelectedRelease(rel)}
+                    className="flex w-full items-center gap-3 rounded bg-[#2c3440] p-2 text-left transition hover:bg-white/10"
+                  >
+                    <CoverArt title={rel.title} artworkUrl={rel.artworkUrl} className="h-10 w-10 rounded" />
+                    <div>
+                      <p className="font-semibold text-white">{rel.title}</p>
+                      <ArtistCreditLine credits={rel.artistCredits} className="text-xs text-[#89a]" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : searchQuery ? (
+              <p className="text-xs text-white/50">No releases found matching query.</p>
+            ) : null}
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-4 space-y-5">
+            {/* Selected Release Header */}
+            <div className="flex items-center justify-between rounded border border-white/5 bg-[#2c3440] p-3">
+              <div className="flex items-center gap-3">
+                <CoverArt title={selectedRelease.title} artworkUrl={selectedRelease.artworkUrl} className="h-12 w-12 rounded" />
+                <div>
+                  <p className="font-bold text-white">{selectedRelease.title}</p>
+                  <ArtistCreditLine credits={selectedRelease.artistCredits} className="text-xs text-[#89a]" />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedRelease(null)}
+                className="text-xs text-[#40bcf4] underline hover:text-white"
+              >
+                Change
+              </button>
+            </div>
+
+            {/* Log Controls Row */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#678]">Listened Date</label>
+                <input
+                  type="date"
+                  value={listenedAt}
+                  onChange={(e) => setListenedAt(e.target.value)}
+                  className="z-input h-10 w-full border border-white/10 bg-[#14181c] px-3 text-sm text-white outline-none focus:border-[#00c030]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#678]">Rating</label>
+                <RatingPicker value={rating} onRate={setRating} onClear={() => setRating(0)} />
+              </div>
+            </div>
+
+            {/* Like & Re-listen Toggles */}
+            <div className="flex items-center gap-6">
+              <button
+                type="button"
+                onClick={() => setIsLiked(!isLiked)}
+                className={`flex items-center gap-2 rounded px-3 py-2 text-sm font-semibold transition ${
+                  isLiked ? 'bg-[#ff8000] text-black' : 'bg-white/5 text-white/70 hover:bg-white/10'
+                }`}
+              >
+                <Heart className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} />
+                <span>Like</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsReListen(!isReListen)}
+                className={`flex items-center gap-2 rounded px-3 py-2 text-sm font-semibold transition ${
+                  isReListen ? 'bg-[#00c030] text-[#14181c]' : 'bg-white/5 text-white/70 hover:bg-white/10'
+                }`}
+              >
+                <Headphones className="h-4 w-4" />
+                <span>Re-listen</span>
+              </button>
+            </div>
+
+            {/* Review text area */}
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#678]">Review / Notes (Optional)</label>
+              <textarea
+                rows={3}
+                value={reviewContent}
+                onChange={(e) => setReviewContent(e.target.value)}
+                placeholder="Add a review..."
+                className="z-input w-full border border-white/10 bg-[#14181c] p-3 text-sm text-white placeholder-white/40 outline-none focus:border-[#00c030]"
+              />
+            </div>
+
+            {/* Submit Button */}
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-sm font-semibold text-white/70 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded bg-[#00c030] px-6 py-2 text-sm font-bold text-[#14181c] transition hover:bg-[#00a629] disabled:opacity-50"
+              >
+                {submitting ? 'SAVING...' : 'SAVE ENTRY'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
