@@ -6,6 +6,7 @@ import { AuthRequest } from '../middleware/auth';
 import { TtlCache } from '../utils/ttlCache';
 import { clearListRankingCache, getRankedLists, ListDiscoverySort } from '../services/listRankingService';
 import { normalizeTags } from '../utils/domain';
+import { allocateUniqueSlug, resolveList, resolveUserIdOrFallback, slugifyText } from '../utils/slugs';
 
 const WEEKLY_LIST_HALF_LIFE_MS = 72 * 60 * 60 * 1000;
 const WEEKLY_LIST_EVENT_LIMIT = 5_000;
@@ -69,8 +70,14 @@ class ListController {
         return next(createError('Title is required', 400));
       }
 
+      const slug = await allocateUniqueSlug(
+        slugifyText(title.trim(), 'list'),
+        async (candidate) => Boolean(await prisma.list.findFirst({ where: { slug: candidate }, select: { id: true } })),
+      );
+
       const list = await prisma.list.create({
         data: {
+          slug,
           title: title.trim(),
           description: description?.trim() || null,
           category,
@@ -154,10 +161,15 @@ class ListController {
       const clonedTitle = typeof title === 'string' && title.trim()
         ? title.trim()
         : `${sourceList.title} (Copy)`;
+      const slug = await allocateUniqueSlug(
+        slugifyText(clonedTitle, 'list'),
+        async (candidate) => Boolean(await prisma.list.findFirst({ where: { slug: candidate }, select: { id: true } })),
+      );
 
       const clonedList = await prisma.$transaction(async (tx) => {
         const created = await tx.list.create({
           data: {
+            slug,
             title: clonedTitle,
             description: sourceList.description,
             category: sourceList.category,
@@ -221,10 +233,7 @@ class ListController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user?.id;
 
-      const list = await prisma.list.findUnique({
-        where: { id },
-        relationLoadStrategy: 'join',
-        include: {
+      const list = await resolveList(id, {
           user: {
             select: {
               id: true,
@@ -260,7 +269,6 @@ class ListController {
             },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           },
-        },
       });
 
       if (!list) {
@@ -306,7 +314,7 @@ class ListController {
 
   async getUserLists(req: Request, res: Response, next: NextFunction) {
     try {
-      const { userId } = req.params;
+      const userId = await resolveUserIdOrFallback(req.params.userId);
       const { limit = '10', offset = '0' } = req.query;
       const currentUserId = (req as AuthRequest).user?.id;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);

@@ -7,6 +7,7 @@ import { HomeHeroActions } from '@/components/home/home-auth-cta'
 import { FeatureTile } from '@/components/home/feature-tile'
 import { getHomepageData, getPopularLists, getPopularMembers, getPopularReleases, getRecentReviews, getReleases } from '@/lib/music-api'
 import { UserAvatar } from '@/components/profile/user-avatar'
+import { releaseHref, userHref, userSectionHref } from '@/lib/routes'
 import type { Release, User } from '@/types'
 
 function FeatureEyeIcon({ className }: { className?: string }) {
@@ -159,7 +160,7 @@ function BackdropCredit({ release }: { release?: Release }) {
     <div className="pointer-events-none absolute inset-x-0 top-[330px] z-20 hidden lg:block">
       <div className="mx-auto flex max-w-[1120px] justify-end px-4">
         <Link
-          href={`/releases/${release.id}`}
+          href={releaseHref(release)}
           className="pointer-events-auto rotate-180 text-[10px] font-bold uppercase tracking-[0.22em] text-white/38 drop-shadow-[0_2px_5px_rgba(0,0,0,0.85)] transition [writing-mode:vertical-rl] hover:text-white"
           aria-label={`View ${release.title}`}
         >
@@ -189,26 +190,26 @@ function MemberRow({ member }: { member: User }) {
 
   return (
     <div className="flex items-center gap-3 py-2.5">
-      <Link href={`/users/${member.id}`} className="shrink-0">
+      <Link href={userHref(member)} className="shrink-0">
         <UserAvatar user={member} className="h-8 w-8" textClassName="text-[9px]" />
       </Link>
       <div className="min-w-0">
         <Link
-          href={`/users/${member.id}`}
+          href={userHref(member)}
           className="block truncate font-['GraphikWeb',_-apple-system,_BlinkMacSystemFont,_'Segoe_UI',_sans-serif] text-[14px] font-bold text-white transition-colors duration-150 hover:text-[#40bcf4]"
         >
           {member.displayName || member.username}
         </Link>
         <p className="font-['GraphikWeb',_-apple-system,_BlinkMacSystemFont,_'Segoe_UI',_sans-serif] text-[12px] text-[#667788]">
           <Link
-            href={`/users/${member.id}?tab=diary`}
+            href={userSectionHref(member, 'diary')}
             className="text-[#667788] hover:text-[#99aabb] transition-colors duration-150"
           >
             {logCount.toLocaleString()} {logCount === 1 ? 'log' : 'logs'}
           </Link>
           <span>, </span>
           <Link
-            href={`/users/${member.id}?tab=reviews`}
+            href={userSectionHref(member, 'reviews')}
             className="text-[#667788] hover:text-[#99aabb] transition-colors duration-150"
           >
             {reviewCount.toLocaleString()} {reviewCount === 1 ? 'review' : 'reviews'}

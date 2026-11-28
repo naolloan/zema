@@ -5,6 +5,7 @@ import { catalogDescriptionService } from '../services/catalogDescriptionService
 import { createError } from '../middleware/errorHandler';
 import { prisma } from '../prisma';
 import { releaseDetailInclude, serializeReleaseDetail } from '../utils/serializers';
+import { allocateUniqueSlug, resolveArtist, slugifyText } from '../utils/slugs';
 
 class ArtistController {
   searchArtists = async (req: Request, res: Response, next: NextFunction) => {
@@ -99,19 +100,18 @@ class ArtistController {
     try {
       const { id } = req.params;
 
-      let artist = await prisma.artist.findUnique({ where: { id } });
-      if (!artist) {
-        artist = await prisma.artist.findFirst({ where: { spotifyId: id } });
-      }
-      if (!artist) {
-        artist = await prisma.artist.findFirst({ where: { musicBrainzId: id } });
-      }
+      let artist = await resolveArtist(id);
 
       if (!artist) {
         const spotifyArtist = spotifyService.isConfigured() ? await spotifyService.getArtistById(id) : null;
         if (spotifyArtist) {
+          const slug = await allocateUniqueSlug(
+            slugifyText(spotifyArtist.name, 'artist'),
+            async (candidate) => Boolean(await prisma.artist.findFirst({ where: { slug: candidate }, select: { id: true } })),
+          );
           artist = await prisma.artist.create({
             data: {
+              slug,
               spotifyId: spotifyArtist.id,
               name: spotifyArtist.name,
               type: 'INDIVIDUAL',
@@ -126,8 +126,13 @@ class ArtistController {
       if (!artist) {
         const mbArtist = await musicBrainzService.getArtistById(id);
         if (mbArtist) {
+          const slug = await allocateUniqueSlug(
+            slugifyText(mbArtist.name, 'artist'),
+            async (candidate) => Boolean(await prisma.artist.findFirst({ where: { slug: candidate }, select: { id: true } })),
+          );
           artist = await prisma.artist.create({
             data: {
+              slug,
               musicBrainzId: mbArtist.id,
               name: mbArtist.name,
               type: musicBrainzService.mapArtistType(mbArtist.type),
@@ -195,13 +200,7 @@ class ArtistController {
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
       const parsedOffset = parseInt(offset as string, 10);
 
-      let artist = await prisma.artist.findUnique({ where: { id } });
-      if (!artist) {
-        artist = await prisma.artist.findFirst({ where: { spotifyId: id } });
-      }
-      if (!artist) {
-        artist = await prisma.artist.findFirst({ where: { musicBrainzId: id } });
-      }
+      let artist = await resolveArtist(id);
       if (!artist) {
         return next(createError('Artist not found', 404));
       }

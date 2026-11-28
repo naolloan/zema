@@ -88,6 +88,7 @@ model NotificationRead {
 
 model Artist {
   id             String        @id @default(cuid())
+  slug           String?       @unique
   musicBrainzId  String?       @unique
   spotifyId      String?       @unique
   name           String
@@ -117,6 +118,7 @@ enum ArtistType {
 
 model Release {
   id             String        @id @default(cuid())
+  slug           String?       @unique
   musicBrainzId  String?       @unique
   spotifyId      String?       @unique
   title          String
@@ -388,6 +390,7 @@ model DiaryEntry {
 
 model List {
   id           String        @id @default(cuid())
+  slug         String?       @unique
   title        String
   description  String?       @db.Text
   category     ListCategory  @default(MIXED)

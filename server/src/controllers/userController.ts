@@ -8,6 +8,7 @@ import { prisma } from '../prisma';
 import { AuthRequest } from '../middleware/auth';
 import { getPublicApiUrl } from '../utils/auth';
 import { releaseSummaryInclude, reviewInclude, serializeArtistSummary, serializeReleaseSummary, serializeReview, serializeUserSummary } from '../utils/serializers';
+import { isReservedUsername, resolveUserIdOrFallback } from '../utils/slugs';
 
 const AVATAR_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'avatars');
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]+$/;
@@ -205,6 +206,19 @@ class UserController {
             valid: false,
             normalized: rawUsername,
             reason: 'Username can only include letters, numbers, periods, hyphens, and underscores',
+          },
+        });
+        return;
+      }
+
+      if (isReservedUsername(rawUsername)) {
+        res.json({
+          success: true,
+          data: {
+            available: false,
+            valid: false,
+            normalized: rawUsername,
+            reason: 'This username is reserved. Please choose another one.',
           },
         });
         return;
@@ -511,6 +525,10 @@ class UserController {
           return next(createError('Username can only include letters, numbers, periods, hyphens, and underscores', 400));
         }
 
+        if (isReservedUsername(normalizedUsername)) {
+          return next(createError('This username is reserved. Please choose another one.', 400));
+        }
+
         const existingUsernameUser = await prisma.user.findFirst({
           where: {
             id: { not: userId },
@@ -645,15 +663,22 @@ class UserController {
   async followUser(req: Request, res: Response, next: NextFunction) {
     try {
       const currentUserId = (req as AuthRequest).user!.id;
-      const { id } = req.params;
-
-      if (currentUserId === id) {
-        return next(createError('You cannot follow yourself', 400));
-      }
-
-      const targetUser = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+      const targetUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { id: req.params.id },
+            { username: { equals: req.params.id, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true },
+      });
       if (!targetUser) {
         return next(createError('User not found', 404));
+      }
+
+      const id = targetUser.id;
+      if (currentUserId === id) {
+        return next(createError('You cannot follow yourself', 400));
       }
 
       await prisma.userFollow.upsert({
@@ -680,7 +705,7 @@ class UserController {
   async unfollowUser(req: Request, res: Response, next: NextFunction) {
     try {
       const currentUserId = (req as AuthRequest).user!.id;
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
 
       const existing = await prisma.userFollow.findUnique({
         where: {
@@ -704,7 +729,7 @@ class UserController {
 
   async getFollowers(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       const currentUserId = (req as AuthRequest).user?.id;
       const { limit = '20', offset = '0' } = req.query;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
@@ -765,7 +790,7 @@ class UserController {
 
   async getFollowing(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       const currentUserId = (req as AuthRequest).user?.id;
       const { limit = '20', offset = '0' } = req.query;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
@@ -826,7 +851,7 @@ class UserController {
 
   async getUserReviews(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       const { limit = '10', offset = '0' } = req.query;
       const currentUserId = (req as AuthRequest).user?.id;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
@@ -872,7 +897,7 @@ class UserController {
 
   async getUserDiary(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       const { limit = '10', offset = '0' } = req.query;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
       const parsedOffset = parseInt(offset as string, 10);
@@ -914,7 +939,7 @@ class UserController {
 
   async getUserFavorites(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       res.json({ success: true, data: await this.buildCuratedFavoritesPayload(id) });
     } catch (error) {
       next(error);
@@ -923,7 +948,7 @@ class UserController {
 
   async getUserReleaseLikes(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       const { limit = '12', offset = '0' } = req.query;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
       const parsedOffset = parseInt(offset as string, 10);
@@ -1168,7 +1193,7 @@ class UserController {
 
   async getUserWantToHear(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       const { limit = '12', offset = '0' } = req.query;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
       const parsedOffset = parseInt(offset as string, 10);
@@ -1310,7 +1335,7 @@ class UserController {
 
   async getUserLists(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = await resolveUserIdOrFallback(req.params.id);
       const { limit = '10', offset = '0' } = req.query;
       const currentUserId = (req as AuthRequest).user?.id;
       const parsedLimit = Math.min(parseInt(limit as string, 10), 50);
@@ -1395,43 +1420,51 @@ class UserController {
 
   private async buildProfilePayload(targetUserId: string, currentUserId?: string | null) {
     const currentYearStart = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1));
-    const [user, wantToHearCount, thisYearDiaryEntries] = await Promise.all([
-      prisma.user.findUnique({
-        where: { id: targetUserId },
+    const userSelect = {
+      id: true,
+      username: true,
+      displayName: true,
+      bio: true,
+      avatarUrl: true,
+      commentPermission: true,
+      createdAt: true,
+      _count: {
         select: {
-          id: true,
-          username: true,
-          displayName: true,
-          bio: true,
-          avatarUrl: true,
-          commentPermission: true,
-          createdAt: true,
-          _count: {
-            select: {
-              reviews: true,
-              ratings: true,
-              diaryEntries: true,
-              lists: true,
-              followers: true,
-              following: true,
-            },
-          },
+          reviews: true,
+          ratings: true,
+          diaryEntries: true,
+          lists: true,
+          followers: true,
+          following: true,
         },
-      }),
-      prisma.wantToHear.count({
-        where: { userId: targetUserId },
-      }),
-      prisma.diaryEntry.count({
-        where: {
-          userId: targetUserId,
-          listenedAt: { gte: currentYearStart },
-        },
-      }),
-    ]);
+      },
+    };
+    let user = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: userSelect,
+    });
+    if (!user) {
+      user = await prisma.user.findFirst({
+        where: { username: { equals: targetUserId, mode: 'insensitive' } },
+        select: userSelect,
+      });
+    }
 
     if (!user) {
       return null;
     }
+
+    const [wantToHearCount, thisYearDiaryEntries] = await Promise.all([
+      prisma.wantToHear.count({
+        where: { userId: user.id },
+      }),
+      prisma.diaryEntry.count({
+        where: {
+          userId: user.id,
+          listenedAt: { gte: currentYearStart },
+        },
+      }),
+    ]);
 
     const favorites = await this.buildCuratedFavoritesPayload(user.id);
     const likedReleasesCount = await prisma.releaseLike.count({
@@ -1564,6 +1597,7 @@ class UserController {
         where: { id: { in: listIds } },
         select: {
           id: true,
+          slug: true,
           title: true,
         },
       }),
@@ -1585,7 +1619,7 @@ class UserController {
           createdAt: row.createdAt,
           user: serializeUserSummary(actor),
           text: `${actorName} followed you`,
-          targetUrl: `/users/${actor.id}`,
+          targetUrl: `/${actor.username}`,
           unread: row.unread,
         };
       }
@@ -1599,7 +1633,7 @@ class UserController {
           user: serializeUserSummary(actor),
           text: `${actorName} ${action} your review of ${release!.title}`,
           release: serializeReleaseSummary(release!),
-          targetUrl: `/releases/${release!.id}#review-${row.reviewId}`,
+          targetUrl: `/release/${release!.slug || release!.id}#review-${row.reviewId}`,
           unread: row.unread,
         };
       }
@@ -1612,7 +1646,7 @@ class UserController {
         user: serializeUserSummary(actor),
         text: `${actorName} ${action} your list ${list!.title}`,
         list: list!,
-        targetUrl: `/lists/${list!.id}`,
+        targetUrl: `/lists/${list!.slug || list!.id}`,
         unread: row.unread,
       };
     });

@@ -8,6 +8,7 @@ import { PosterCard } from '@/components/music/poster-card'
 import { ReviewCard } from '@/components/music/review-card'
 import { UserAvatar } from '@/components/profile/user-avatar'
 import { getActivityFeed, getHomeDashboard } from '@/lib/auth-api'
+import { listHref, releaseHref, userHref } from '@/lib/routes'
 import { formatDateTime, formatRatingValue } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type { ActivityFilter, ActivityItem, HomeDashboardData, RecentFriendRelease } from '@/types'
@@ -210,7 +211,7 @@ function PosterRail({ title, href, children }: { title: string; href: string; ch
 }
 
 function ActivityFeedRow({ item }: { item: ActivityItem }) {
-  const href = item.release ? `/releases/${item.release.id}` : item.list ? `/lists/${item.list.id}` : item.subjectUser ? `/users/${item.subjectUser.id}` : '/activity'
+  const href = item.release ? releaseHref(item.release) : item.list ? listHref(item.list) : item.subjectUser ? userHref(item.subjectUser) : '/activity'
   const icon = getActivityIcon(item)
   const text = getActivityText(item)
 

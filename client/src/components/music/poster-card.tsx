@@ -6,6 +6,7 @@ import { Heart, MessageSquare } from 'lucide-react'
 import type { Release } from '@/types'
 import { CoverArt } from './cover-art'
 import { ArtistCreditLine } from './artist-credit-line'
+import { releaseHref } from '@/lib/routes'
 import { formatRatingValue } from '@/lib/utils'
 
 interface PosterCardProps {
@@ -81,7 +82,7 @@ export function PosterCard({
           <div className="absolute -bottom-1 left-1/2 h-0 w-0 -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-[#445566]" />
         </div>
         <Link
-          href={`/releases/${localRelease.id}`}
+          href={releaseHref(localRelease)}
           className={`relative ${aspectClass} block w-full overflow-hidden rounded-[3px] bg-[#1f2b38] border-[3px] border-transparent transition-colors duration-150 group-hover:border-[#00e054]`}
         >
           <CoverArt title={localRelease.title} artworkUrl={localRelease.artworkUrl} className="h-full w-full object-cover" />
@@ -98,7 +99,7 @@ export function PosterCard({
       </div>
 
       <Link
-        href={`/releases/${localRelease.id}`}
+        href={releaseHref(localRelease)}
         className={`relative ${aspectClass} block w-full overflow-hidden rounded-[3px] bg-[#1f2b38] transition-colors duration-150 ${
           isLetterboxd
             ? 'border-[3px] border-transparent group-hover:border-[#00e054]'
@@ -148,7 +149,7 @@ export function PosterCard({
       {/* Details below poster (Optional) */}
       {showDetails ? (
         <div className="mt-2.5 space-y-1">
-          <Link href={`/releases/${localRelease.id}`} className="block truncate font-semibold text-white transition hover:text-[#40bcf4]">
+          <Link href={releaseHref(localRelease)} className="block truncate font-semibold text-white transition hover:text-[#40bcf4]">
             {localRelease.title}
           </Link>
           <ArtistCreditLine credits={localRelease.artistCredits} className="truncate text-xs text-[#89a]" />

@@ -21,6 +21,7 @@ import {
   serializeUserSummary,
 } from '../utils/serializers';
 import { parseRatingValue } from '../utils/domain';
+import { allocateUniqueSlug, buildReleaseSlugBase, resolveRelease, slugifyText } from '../utils/slugs';
 
 class ReleaseController {
   constructor() {
@@ -230,17 +231,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user?.id;
 
-      let release = await prisma.release.findUnique({
-        where: { id },
-        include: releaseDetailInclude,
-      });
-
-      if (!release) {
-        release = await prisma.release.findFirst({
-          where: { spotifyId: id },
-          include: releaseDetailInclude,
-        });
-      }
+      let release = await resolveRelease(id, releaseDetailInclude);
 
       if (!release) {
         const spotifyAlbum = spotifyService.isConfigured() ? await spotifyService.getAlbumById(id) : null;
@@ -371,7 +362,7 @@ class ReleaseController {
       const { id } = req.params;
       const release = await prisma.release.findFirst({
         where: {
-          OR: [{ id }, { spotifyId: id }],
+          OR: [{ id }, { slug: id.toLowerCase() }, { spotifyId: id }],
         },
         select: { id: true },
       });
@@ -405,27 +396,12 @@ class ReleaseController {
     try {
       const { id } = req.params;
       const userId = (req as AuthRequest).user?.id;
-      let release = await prisma.release.findUnique({
-        where: { id },
-        include: {
-          tracks: {
-            include: trackInclude,
-            orderBy: [{ discNumber: 'asc' }, { trackNumber: 'asc' }, { title: 'asc' }],
-          },
+      let release = await resolveRelease(id, {
+        tracks: {
+          include: trackInclude,
+          orderBy: [{ discNumber: 'asc' }, { trackNumber: 'asc' }, { title: 'asc' }],
         },
       });
-
-      if (!release) {
-        release = await prisma.release.findFirst({
-          where: { spotifyId: id },
-          include: {
-            tracks: {
-              include: trackInclude,
-              orderBy: [{ discNumber: 'asc' }, { trackNumber: 'asc' }, { title: 'asc' }],
-            },
-          },
-        });
-      }
 
       if (!release) {
         return next(createError('Release not found', 404));
@@ -535,10 +511,7 @@ class ReleaseController {
       const { id } = req.params;
       const { value, limit = '30', offset = '0' } = req.query;
 
-      let release = await prisma.release.findUnique({ where: { id }, include: releaseSummaryInclude });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id }, include: releaseSummaryInclude });
-      }
+      const release = await resolveRelease(id, releaseSummaryInclude);
 
       if (!release) {
         return next(createError('Release not found', 404));
@@ -608,10 +581,7 @@ class ReleaseController {
       const { id } = req.params;
       const { limit = '30', offset = '0' } = req.query;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
 
       if (!release) {
         return next(createError('Release not found', 404));
@@ -676,7 +646,7 @@ class ReleaseController {
 
       const { id } = req.params;
       const release = await prisma.release.findFirst({
-        where: { OR: [{ id }, { spotifyId: id }] },
+        where: { OR: [{ id }, { slug: id.toLowerCase() }, { spotifyId: id }] },
         select: { id: true },
       });
       if (!release) {
@@ -724,7 +694,7 @@ class ReleaseController {
       const requestedLimit = Number.parseInt(String(req.query.limit ?? '6'), 10);
       const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 12) : 6;
       const release = await prisma.release.findFirst({
-        where: { OR: [{ id }, { spotifyId: id }] },
+        where: { OR: [{ id }, { slug: id.toLowerCase() }, { spotifyId: id }] },
         include: {
           artist: { select: { id: true, spotifyGenres: true } },
           artistCredits: {
@@ -778,10 +748,7 @@ class ReleaseController {
       const currentUserId = (req as AuthRequest).user?.id;
       const { limit = '30', offset = '0', sort = 'recent' } = req.query;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
 
       if (!release) {
         return next(createError('Release not found', 404));
@@ -868,10 +835,7 @@ class ReleaseController {
       const { id } = req.params;
       const { limit = '30', offset = '0' } = req.query;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
 
       if (!release) {
         return next(createError('Release not found', 404));
@@ -926,10 +890,7 @@ class ReleaseController {
       const { limit = '10', offset = '0', sort = 'recent', filter = 'all' } = req.query;
       const userId = (req as AuthRequest).user?.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
 
       if (!release) {
         return next(createError('Release not found', 404));
@@ -1061,10 +1022,7 @@ class ReleaseController {
         return next(createError('Rating value must be between 0.5 and 5 in 0.5 increments', 400));
       }
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1126,10 +1084,7 @@ class ReleaseController {
         return next(createError('Rating value must be between 0.5 and 5 in 0.5 increments', 400));
       }
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1163,10 +1118,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user!.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1199,10 +1151,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user!.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1238,10 +1187,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user!.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1272,10 +1218,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user!.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1328,10 +1271,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user!.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1360,10 +1300,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user!.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1411,10 +1348,7 @@ class ReleaseController {
       const { id } = req.params;
       const userId = (req as AuthRequest).user!.id;
 
-      let release = await prisma.release.findUnique({ where: { id } });
-      if (!release) {
-        release = await prisma.release.findFirst({ where: { spotifyId: id } });
-      }
+      const release = await resolveRelease(id);
       if (!release) {
         return next(createError('Release not found', 404));
       }
@@ -1458,12 +1392,19 @@ class ReleaseController {
       artists.push(await this.findOrCreateSpotifyArtist(credit));
     }
 
+    const parsedReleaseDate = this.parseDate(album.release_date);
+    const releaseSlug = await allocateUniqueSlug(
+      buildReleaseSlugBase(album.name, parsedReleaseDate),
+      async (candidate) => Boolean(await prisma.release.findFirst({ where: { slug: candidate }, select: { id: true } })),
+    );
+
     const release = await prisma.release.create({
       data: {
+        slug: releaseSlug,
         spotifyId: album.id,
         title: album.name,
         type: this.mapSpotifyReleaseType(album.album_type, album.name),
-        releaseDate: this.parseDate(album.release_date),
+        releaseDate: parsedReleaseDate,
         artworkUrl: album.images?.[0]?.url || null,
         artistId: artists[0].id,
         artistCredits: {
@@ -1671,8 +1612,13 @@ class ReleaseController {
   private async findOrCreateSpotifyArtist(spotifyArtist: { id: string; name: string }) {
     let artist = await prisma.artist.findFirst({ where: { spotifyId: spotifyArtist.id } });
     if (!artist) {
+      const slug = await allocateUniqueSlug(
+        slugifyText(spotifyArtist.name, 'artist'),
+        async (candidate) => Boolean(await prisma.artist.findFirst({ where: { slug: candidate }, select: { id: true } })),
+      );
       artist = await prisma.artist.create({
         data: {
+          slug,
           spotifyId: spotifyArtist.id,
           name: spotifyArtist.name,
           type: 'INDIVIDUAL',

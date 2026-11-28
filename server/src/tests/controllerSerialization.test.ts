@@ -22,6 +22,7 @@ import {
   parseReleaseCatalogQuery,
 } from '../services/releaseCatalogService';
 import { getRankedLists } from '../services/listRankingService';
+import { buildReleaseSlugBase, isReservedUsername, slugifyText } from '../utils/slugs';
 
 type MockResponse = {
   statusCode: number;
@@ -223,8 +224,11 @@ function resetPrismaMocks() {
   }];
   prismaMock.$executeRaw = async () => 0;
   prismaMock.release.findUnique = async () => null;
+  prismaMock.release.findFirst = async () => null;
   prismaMock.rating.aggregate = async () => ({ _avg: { value: null }, _count: { value: 0 } });
   prismaMock.user.count = async () => 0;
+  prismaMock.user.findUnique = async () => null;
+  prismaMock.user.findFirst = async () => null;
   prismaMock.user.findMany = async () => [];
   prismaMock.rating.findUnique = async () => null;
   prismaMock.favorite.findUnique = async () => null;
@@ -247,6 +251,8 @@ function resetPrismaMocks() {
   prismaMock.trackRating.findMany = async () => [];
   prismaMock.release.findMany = async () => [];
   prismaMock.listItem.findMany = async () => [];
+  prismaMock.list.findUnique = async () => null;
+  prismaMock.list.findFirst = async () => null;
   prismaMock.list.findMany = async () => [];
   prismaMock.list.count = async () => 0;
   prismaMock.listLike.findUnique = async () => null;
@@ -258,6 +264,7 @@ function resetPrismaMocks() {
   prismaMock.track.findMany = async () => [];
   prismaMock.track.count = async () => 0;
   prismaMock.artist.findUnique = async () => null;
+  prismaMock.artist.findFirst = async () => null;
   prismaMock.release.count = async () => 0;
   prismaMock.rating.findMany = async () => [];
   prismaMock.rating.count = async () => 0;
@@ -1770,4 +1777,118 @@ test('cloneList duplicates a public list with items, ranking, tags, and clonedFr
   assert.equal(res.body.data.clonedFromId, 'list-source');
   assert.equal(res.body.data.isRanked, true);
   assert.deepEqual(res.body.data.tags, ['jazz', '90s']);
+});
+
+test('slug helpers normalize titles and reject reserved usernames', () => {
+  assert.equal(slugifyText('Kind of Blue (Remastered)'), 'kind-of-blue-remastered');
+  assert.equal(buildReleaseSlugBase('Midnight Signals', '2024-03-01T00:00:00.000Z'), 'midnight-signals-2024');
+  assert.equal(isReservedUsername('releases'), true);
+  assert.equal(isReservedUsername('Explore'), true);
+  assert.equal(isReservedUsername('midnight_listener'), false);
+});
+
+test('getReleaseById, getArtistById, and getListById resolve canonical slugs', async () => {
+  const prismaMock = prisma as any;
+
+  prismaMock.release.findFirst = async ({ where }: any) => {
+    if (where.slug === 'midnight-signals-2024') {
+      return createReleaseFixture({ slug: 'midnight-signals-2024', tracks: [] });
+    }
+    return null;
+  };
+  prismaMock.$queryRaw = async (query: any) => {
+    const sql = query.strings?.join('') || '';
+    if (sql.includes('generate_series')) {
+      return createReleaseStatsRows();
+    }
+    return [{ releaseId: null, averageRating: null, ratingCount: null, weightedScore: null, minimumRatings: 3 }];
+  };
+
+  const releaseRes = createResponse();
+  const releaseNext = createNext();
+  await releaseController.getReleaseById({ params: { id: 'midnight-signals-2024' } } as any, releaseRes as any, releaseNext.next as any);
+  assert.equal(releaseNext.calls.length, 0);
+  assert.equal(releaseRes.body.data.id, 'release-1');
+  assert.equal(releaseRes.body.data.slug, 'midnight-signals-2024');
+
+  prismaMock.artist.findFirst = async ({ where }: any) => {
+    if (where.slug === 'signal-bloom') {
+      return {
+        id: 'artist-main',
+        slug: 'signal-bloom',
+        name: 'Signal Bloom',
+        type: 'INDIVIDUAL',
+        musicBrainzId: 'mb-artist-main',
+        spotifyId: 'sp-artist-main',
+      };
+    }
+    return null;
+  };
+  prismaMock.release.count = async () => 1;
+  prismaMock.release.findMany = async () => [createReleaseFixture({ slug: 'midnight-signals-2024', tracks: [] })];
+
+  const artistRes = createResponse();
+  const artistNext = createNext();
+  await artistController.getArtistById({ params: { id: 'signal-bloom' } } as any, artistRes as any, artistNext.next as any);
+  assert.equal(artistNext.calls.length, 0);
+  assert.equal(artistRes.body.data.id, 'artist-main');
+  assert.equal(artistRes.body.data.slug, 'signal-bloom');
+
+  prismaMock.list.findFirst = async ({ where }: any) => {
+    if (where.slug === 'late-night-cuts') {
+      return createListFixture({
+        id: 'list-1',
+        slug: 'late-night-cuts',
+        items: [],
+        comments: [],
+        _count: { likes: 2 },
+      });
+    }
+    return null;
+  };
+
+  const listRes = createResponse();
+  const listNext = createNext();
+  await listController.getListById({ params: { id: 'late-night-cuts' } } as any, listRes as any, listNext.next as any);
+  assert.equal(listNext.calls.length, 0);
+  assert.equal(listRes.body.data.id, 'list-1');
+  assert.equal(listRes.body.data.slug, 'late-night-cuts');
+});
+
+test('userController resolves profiles by username and blocks reserved usernames', async () => {
+  const prismaMock = prisma as any;
+
+  const availRes = createResponse();
+  const availNext = createNext();
+  await userController.checkUsernameAvailability({ query: { username: 'releases' } } as any, availRes as any, availNext.next as any);
+  assert.equal(availNext.calls.length, 0);
+  assert.equal(availRes.body.data.available, false);
+  assert.equal(availRes.body.data.valid, false);
+
+  prismaMock.user.findFirst = async ({ where }: any) => {
+    if (where.username?.equals === 'midnight_listener') {
+      return {
+        id: 'user-99',
+        username: 'midnight_listener',
+        displayName: 'Midnight Listener',
+        bio: null,
+        avatarUrl: null,
+        commentPermission: 'FOLLOWING',
+        createdAt: new Date('2024-01-01T00:00:00.000Z'),
+        _count: { reviews: 1, ratings: 2, diaryEntries: 3, lists: 1, followers: 4, following: 5 },
+      };
+    }
+    return null;
+  };
+  prismaMock.favorite.findMany = async () => [];
+  prismaMock.favoriteArtist.findMany = async () => [];
+  prismaMock.releaseLike.count = async () => 0;
+  prismaMock.wantToHear.count = async () => 0;
+
+  const profileRes = createResponse();
+  const profileNext = createNext();
+  await userController.getUserById({ params: { id: 'midnight_listener' } } as any, profileRes as any, profileNext.next as any);
+  assert.equal(profileNext.calls.length, 0);
+  assert.equal(profileRes.body.data.id, 'user-99');
+  assert.equal(profileRes.body.data.username, 'midnight_listener');
 });

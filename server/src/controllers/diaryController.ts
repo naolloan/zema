@@ -6,6 +6,7 @@ import { AuthRequest } from '../middleware/auth';
 import { releaseSummaryInclude, serializeReleaseSummary } from '../utils/serializers';
 import { TtlCache } from '../utils/ttlCache';
 import { normalizeTags, parseRatingValue } from '../utils/domain';
+import { resolveUserIdOrFallback } from '../utils/slugs';
 
 const diaryEntryInclude: any = {
   user: {
@@ -248,7 +249,7 @@ class DiaryController {
 
   getUserDiaryByCursor = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { userId } = req.params;
+      const userId = await resolveUserIdOrFallback(req.params.userId);
       const parsedLimit = parseDiaryLimit(req.query.limit);
       if (parsedLimit.error) {
         return next(createError(parsedLimit.error, 400));
@@ -410,7 +411,7 @@ class DiaryController {
 
   getUserDiaryEntries = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { userId } = req.params;
+      const userId = await resolveUserIdOrFallback(req.params.userId);
       const { limit = '20', offset = '0', releaseId } = req.query;
 
       const whereClause: { userId: string; releaseId?: string } = { userId };

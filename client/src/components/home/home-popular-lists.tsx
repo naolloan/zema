@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Heart } from 'lucide-react'
 import { CoverArt } from '@/components/music/cover-art'
 import { UserAvatar } from '@/components/profile/user-avatar'
+import { listHref } from '@/lib/routes'
 import type { List } from '@/types'
 
 interface HomePopularListsProps {
@@ -28,7 +29,7 @@ export function HomePopularLists({ lists, columns = 3 }: HomePopularListsProps) 
         return (
           <Link
             key={list.id}
-            href={`/lists/${list.id}`}
+            href={listHref(list)}
             className="group flex flex-col rounded border border-white/8 bg-[#1f2b38] p-3.5 transition-all duration-200 hover:border-white/20 hover:bg-[#2c3440]"
           >
             {/* Stacked Posters Preview Fan Container */}

@@ -24,6 +24,7 @@ import {
   signSessionToken,
   verifyOAuthStateToken,
 } from '../utils/auth';
+import { isReservedUsername } from '../utils/slugs';
 import { AuthRequest } from '../middleware/auth';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -81,6 +82,10 @@ class AuthController {
 
       if (password.length < PASSWORD_MIN_LENGTH) {
         return next(createError(`Password must be at least ${PASSWORD_MIN_LENGTH} characters long`, 400));
+      }
+
+      if (isReservedUsername(normalizedUsername)) {
+        return next(createError('This username is reserved. Please choose another one.', 400));
       }
 
       const existingUser = await prisma.user.findFirst({

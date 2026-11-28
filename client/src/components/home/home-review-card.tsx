@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Heart } from 'lucide-react'
 import { CoverArt } from '@/components/music/cover-art'
 import { UserAvatar } from '@/components/profile/user-avatar'
+import { releaseHref, reviewLikesHref, userHref } from '@/lib/routes'
 import { truncateText } from '@/lib/utils'
 import type { Review } from '@/types'
 
@@ -62,7 +63,7 @@ export function HomeReviewCard({ review }: HomeReviewCardProps) {
 
       {/* ── Poster thumbnail — fixed height, never stretches ── */}
       <Link
-        href={`/releases/${release.id}`}
+        href={releaseHref(release)}
         className="relative self-start h-[105px] w-[70px] shrink-0 overflow-hidden rounded-[3px] bg-[#1f2b38] border-[3px] border-transparent transition-colors duration-150 hover:border-[#00e054]"
       >
         <CoverArt
@@ -78,7 +79,7 @@ export function HomeReviewCard({ review }: HomeReviewCardProps) {
         {/* Title + year */}
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
           <Link
-            href={`/releases/${release.id}`}
+            href={releaseHref(release)}
             className="font-['TiemposTextWeb',_Georgia,_serif] text-[22px] font-bold leading-[1.25] text-white hover:text-[#40bcf4] transition-colors duration-150"
           >
             {release.title}
@@ -95,7 +96,7 @@ export function HomeReviewCard({ review }: HomeReviewCardProps) {
 
         {/* Reviewer name · stars · heart */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Link href={`/users/${user.id}`} className="group/user flex items-center gap-1.5 min-w-0">
+          <Link href={userHref(user)} className="group/user flex items-center gap-1.5 min-w-0">
             <UserAvatar user={user} className="h-5 w-5 shrink-0" textClassName="text-[9px]" />
             <span className="truncate font-['GraphikWeb',_-apple-system,_BlinkMacSystemFont,_'Segoe_UI',_sans-serif] text-[13px] font-bold text-[#aabcce] transition-colors duration-150 group-hover/user:text-white">
               {user.displayName || user.username}
@@ -118,7 +119,7 @@ export function HomeReviewCard({ review }: HomeReviewCardProps) {
         {likesCount > 0 ? (
           <div>
             <Link
-              href={`/${user.username}/release/${release.id}/likes`}
+              href={reviewLikesHref(user.username, release)}
               className="group inline-flex items-center gap-1 font-['GraphikWeb',_-apple-system,_BlinkMacSystemFont,_'Segoe_UI',_sans-serif] text-[13px] text-[#99aabb] transition-colors duration-150 hover:text-white"
             >
               <Heart className="h-3 w-3 fill-current text-[#99aabb] transition-colors duration-150 group-hover:text-white" aria-hidden="true" />

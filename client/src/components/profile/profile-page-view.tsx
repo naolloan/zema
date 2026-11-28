@@ -25,6 +25,7 @@ import {
   getUserReleaseLikes,
   getUserReviews,
 } from '@/lib/auth-api'
+import { artistHref, listHref, releaseHref, userHref } from '@/lib/routes'
 import { formatDate } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type { DiaryEntry, DiaryMonthGroup, LikedReleaseItem, List, Profile, Release, Review, User } from '@/types'
@@ -43,6 +44,7 @@ const tabs: Array<{ id: ProfileTab; label: string }> = [
 interface ProfilePageViewProps {
   profileId?: string
   self?: boolean
+  initialTab?: ProfileTab
 }
 
 type ActivityItem =
@@ -78,7 +80,7 @@ function mergeDiaryGroups(current: DiaryMonthGroup[], next: DiaryMonthGroup[]) {
   return Array.from(byMonth.values())
 }
 
-export function ProfilePageView({ profileId, self = false }: ProfilePageViewProps) {
+export function ProfilePageView({ profileId, self = false, initialTab }: ProfilePageViewProps) {
   const { user, hydrated, hydrate, clearSession, setSession } = useAuthStore((state) => ({
     user: state.user,
     hydrated: state.hydrated,
@@ -89,7 +91,9 @@ export function ProfilePageView({ profileId, self = false }: ProfilePageViewProp
   const searchParams = useSearchParams()
   const tabParam = searchParams.get('tab') as ProfileTab | null
   const [selectedTab, setSelectedTab] = useState<ProfileTab>(
-    tabParam && ['reviews', 'lists', 'diary', 'likes', 'network'].includes(tabParam) ? tabParam : 'reviews'
+    tabParam && ['reviews', 'lists', 'diary', 'likes', 'network'].includes(tabParam)
+      ? tabParam
+      : initialTab || 'reviews'
   )
 
   useEffect(() => {
@@ -186,7 +190,7 @@ export function ProfilePageView({ profileId, self = false }: ProfilePageViewProp
         type: 'review',
         text: `Reviewed ${review.release.title}`,
         meta: formatDate(review.createdAt),
-        href: `/releases/${review.release.id}`,
+        href: releaseHref(review.release),
       })
     })
 
@@ -195,7 +199,7 @@ export function ProfilePageView({ profileId, self = false }: ProfilePageViewProp
         type: 'log',
         text: `Logged ${entry.release.title}`,
         meta: formatDate(entry.listenedAt),
-        href: `/releases/${entry.release.id}`,
+        href: releaseHref(entry.release),
       })
     })
 
@@ -204,7 +208,7 @@ export function ProfilePageView({ profileId, self = false }: ProfilePageViewProp
         type: 'like',
         text: `Liked ${entry.release.title}`,
         meta: formatDate(entry.createdAt),
-        href: `/releases/${entry.release.id}`,
+        href: releaseHref(entry.release),
       })
     })
 
@@ -213,7 +217,7 @@ export function ProfilePageView({ profileId, self = false }: ProfilePageViewProp
         type: 'list',
         text: `Made ${list.title}`,
         meta: `${list.itemsCount} releases`,
-        href: `/lists/${list.id}`,
+        href: listHref(list),
       })
     })
 
@@ -320,7 +324,7 @@ export function ProfilePageView({ profileId, self = false }: ProfilePageViewProp
             <p className="z-kicker">Favorite Artists</p>
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {favoriteArtists.length ? favoriteArtists.map((artist) => (
-                <Link key={artist.id} href={`/artists/${artist.id}`} className="border border-white/10 bg-white/[0.025] p-4 transition hover:border-white/22">
+                <Link key={artist.id} href={artistHref(artist)} className="border border-white/10 bg-white/[0.025] p-4 transition hover:border-white/22">
                   <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/8 text-lg font-semibold text-white">
                     {artist.name.slice(0, 1)}
                   </div>
@@ -363,7 +367,7 @@ export function ProfilePageView({ profileId, self = false }: ProfilePageViewProp
             <p className="z-kicker">Recent Lists</p>
             <div className="mt-4 space-y-3">
               {lists.slice(0, 3).length ? lists.slice(0, 3).map((list) => (
-                <Link key={list.id} href={`/lists/${list.id}`} className="block border-b border-white/8 pb-3 transition hover:border-white/18">
+                <Link key={list.id} href={listHref(list)} className="block border-b border-white/8 pb-3 transition hover:border-white/18">
                   <p className="text-sm font-semibold text-white">{list.title}</p>
                   <p className="mt-1 text-xs text-white/42">{list.itemsCount} releases · {list.likesCount || 0} likes</p>
                 </Link>
@@ -562,7 +566,7 @@ function ActivityRow({ item }: { item: ActivityItem }) {
 
 function DiaryRow({ entry }: { entry: DiaryEntry }) {
   return (
-    <Link href={`/releases/${entry.release.id}`} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-white/8 py-3 transition hover:border-white/18">
+    <Link href={releaseHref(entry.release)} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-white/8 py-3 transition hover:border-white/18">
       <CoverArt title={entry.release.title} artworkUrl={entry.release.artworkUrl} className="rounded-none" />
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-white">{entry.release.title}</p>
@@ -607,7 +611,7 @@ function NetworkColumn({ title, users, total, onOpen }: { title: string; users: 
 
 function UserRow({ user }: { user: User }) {
   return (
-    <Link href={`/users/${user.id}`} className="flex items-center gap-3 border-b border-white/8 py-3 transition hover:border-white/18">
+    <Link href={userHref(user)} className="flex items-center gap-3 border-b border-white/8 py-3 transition hover:border-white/18">
       <UserAvatar user={user} className="h-11 w-11" textClassName="text-sm" />
       <div>
         <p className="text-sm font-semibold text-white">{user.displayName || user.username}</p>

@@ -12,6 +12,7 @@ function trackSpotifyUrl(spotifyId: string | null | undefined) {
 
 export const artistSummarySelect = {
   id: true,
+  slug: true,
   name: true,
   type: true,
   disambiguation: true,
@@ -218,6 +219,7 @@ export function serializeArtistSummary(artist: any) {
 
   return {
     ...artist,
+    slug: artist.slug ?? null,
     bio: artist.bio ?? null,
     spotifyPopularity: artist.spotifyPopularity ?? null,
     spotifyFollowers: artist.spotifyFollowers ?? null,
@@ -234,6 +236,7 @@ export function serializeReleaseSummary(release: any) {
 
   return {
     id: release.id,
+    slug: release.slug ?? null,
     title: release.title,
     type: release.type,
     releaseDate: release.releaseDate,
@@ -364,6 +367,7 @@ export function serializeListSummary(list: any, isLiked = false) {
 
   return {
     id: list.id,
+    slug: list.slug ?? null,
     title: list.title,
     description: list.description ?? null,
     category: list.category,

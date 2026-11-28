@@ -44,6 +44,7 @@ export interface ListComment {
 
 export interface Artist {
   id: string
+  slug?: string | null
   name: string
   type: 'INDIVIDUAL' | 'GROUP'
   disambiguation: string | null
@@ -143,6 +144,7 @@ export interface UserRatingSummary {
 
 export interface Release {
   id: string
+  slug?: string | null
   title: string
   type: 'ALBUM' | 'EP' | 'SINGLE' | 'MIXTAPE'
   releaseDate: string | null
@@ -342,6 +344,7 @@ export interface ListItem {
 
 export interface List {
   id: string
+  slug?: string | null
   title: string
   description: string | null
   category: 'MIXED' | 'ALBUMS' | 'SINGLES' | 'EPS' | 'MIXTAPES'
