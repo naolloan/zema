@@ -36,7 +36,9 @@ export function ListPreview({ releases = [] }: ListPreviewProps) {
 
       {!previews.length ? (
         <div className="absolute inset-0 z-10 flex items-center justify-center">
-          <AudioLines className="h-7 w-7 text-white/34" />
+          <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-[#0b1016]/90">
+            <AudioLines className="h-5 w-5 text-white/40" />
+          </span>
         </div>
       ) : null}
     </div>

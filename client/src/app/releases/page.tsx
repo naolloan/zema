@@ -3,14 +3,11 @@ import { getReleases, getRecentReviews, getPopularReviews, getPopularMembers } f
 import { UserAvatar } from '@/components/profile/user-avatar'
 import { HomeReviewCard } from '@/components/home/home-review-card'
 import { BrowseByNav } from '@/components/music/browse-by-nav'
-import type { Release, Review, User } from '@/types'
+import { CoverArt } from '@/components/music/cover-art'
+import { releaseHref, userHref } from '@/lib/routes'
+import type { Release, User } from '@/types'
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-function getArtworkUrl(release: Release | undefined | null): string {
-  if (!release) return '/images/default-album.png'
-  return (release as any).artworkUrl || (release as any).coverArtUrl || '/images/default-album.png'
-}
+export const dynamic = 'force-dynamic'
 
 function dedupeById<T extends { id: string }>(items: T[]): T[] {
   const seen = new Set<string>()
@@ -21,69 +18,56 @@ function dedupeById<T extends { id: string }>(items: T[]): T[] {
   })
 }
 
-// ── Sub-components ────────────────────────────────────────────────────────────
-
-/** Large portrait poster for "Popular This Week" carousel */
+/** Large poster for "Popular Releases This Week" row */
 function LargePosterItem({ release }: { release: Release }) {
-  const artwork = getArtworkUrl(release)
-  const year = release.releaseDate ? new Date(release.releaseDate).getFullYear() : null
-  const artist = release.artist?.name || release.artistCredits?.[0]?.artist?.name || ''
-
   return (
-    <div className="group relative flex-1 min-w-0">
-      {/* Poster — 2:3 portrait ratio */}
-      <div className="relative aspect-[2/3] rounded-[3px] overflow-hidden bg-[#1f252d] border border-[#2c3440] transition-all duration-150 group-hover:border-white shadow-md">
-        <img
-          src={artwork}
-          alt={release.title}
-          className="w-full h-full object-cover"
+    <div className="group relative min-w-0">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-[3px] border border-[#2c3440] bg-[#1f252d] shadow-md transition-all duration-150 group-hover:border-[#00c030]">
+        <CoverArt
+          title={release.title}
+          artworkUrl={release.artworkUrl}
+          className="h-full w-full rounded-none object-cover"
         />
-        {/* Green hover overlay */}
-        <div className="absolute inset-0 bg-[#00e054]/0 group-hover:bg-[#00e054]/10 transition-colors pointer-events-none" />
-        <Link href={`/releases/${release.id}`} className="absolute inset-0 z-10" />
+        <Link href={releaseHref(release)} className="absolute inset-0 z-10" aria-label={release.title} />
       </div>
     </div>
   )
 }
 
-/** Small portrait poster for "Just Reviewed" row and sidebar */
+/** Small poster for "Just Reviewed" row and sidebar */
 function SmallPosterItem({ release }: { release: Release }) {
-  const artwork = getArtworkUrl(release)
-
   return (
     <div className="group relative">
-      <div className="relative w-full aspect-[2/3] rounded-[3px] overflow-hidden bg-[#1f252d] border border-[#2c3440] transition-all duration-150 group-hover:border-white shadow-sm">
-        <img
-          src={artwork}
-          alt={release.title}
-          className="w-full h-full object-cover"
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[3px] border border-[#2c3440] bg-[#1f252d] shadow-sm transition-all duration-150 group-hover:border-[#00c030]">
+        <CoverArt
+          title={release.title}
+          artworkUrl={release.artworkUrl}
+          className="h-full w-full rounded-none object-cover"
         />
-        <div className="absolute inset-0 bg-[#00e054]/0 group-hover:bg-[#00e054]/10 transition-colors pointer-events-none" />
-        <Link href={`/releases/${release.id}`} className="absolute inset-0 z-10" />
-        {/* Tooltip */}
-        <div className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-30 whitespace-nowrap rounded bg-[#14181c] border border-[#445566] px-2 py-1 text-center shadow-xl">
-          <p className="text-[11px] font-bold text-white leading-tight">{release.title}</p>
+        <Link href={releaseHref(release)} className="absolute inset-0 z-10" aria-label={release.title} />
+        <div className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#14181c] border border-[#445566] px-2 py-1 text-center opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100">
+          <p className="text-[11px] font-bold leading-tight text-white">{release.title}</p>
         </div>
       </div>
     </div>
   )
 }
 
-/** Sidebar reviewer row — matches Letterboxd exactly */
-function PopularReviewerRow({ user, reviewsCount, likesCount }: { user: User; reviewsCount: number; likesCount: number }) {
+/** Sidebar reviewer row */
+function PopularReviewerRow({ user, reviewsCount }: { user: User; reviewsCount: number }) {
   return (
-    <div className="flex items-center gap-3 py-3 border-b border-[#2c3440] last:border-b-0">
-      <Link href={`/users/${user.id}`} className="shrink-0">
+    <div className="flex items-center gap-3 border-b border-[#2c3440] py-3 last:border-b-0">
+      <Link href={userHref(user)} className="shrink-0">
         <UserAvatar user={user} className="h-[45px] w-[45px]" textClassName="text-sm" />
       </Link>
       <div className="min-w-0 flex-1">
         <Link
-          href={`/users/${user.id}`}
-          className="block text-[13px] font-bold text-white hover:text-[#40bcf4] transition-colors truncate"
+          href={userHref(user)}
+          className="block truncate text-[13px] font-bold text-white transition-colors hover:text-[#40bcf4]"
         >
           {user.displayName || user.username}
         </Link>
-        <p className="text-[11px] text-[#677788] mt-0.5">
+        <p className="mt-0.5 text-[11px] text-[#677788]">
           {reviewsCount} {reviewsCount === 1 ? 'review' : 'reviews'}
         </p>
       </div>
@@ -91,15 +75,12 @@ function PopularReviewerRow({ user, reviewsCount, likesCount }: { user: User; re
   )
 }
 
-// ── Page ─────────────────────────────────────────────────────────────────────
-
 export default async function ReleasesPage() {
   const [
     popularAll,
     popularAlbums,
     recentReviewsResponse,
     popularReviewsResponse,
-    popularMembersData,
   ] = await Promise.all([
     getReleases({ sort: 'popular', limit: 4 }),
     getReleases({ sort: 'popular', type: 'ALBUM', limit: 6 }),
@@ -112,14 +93,11 @@ export default async function ReleasesPage() {
   const popularAlbumReleases = popularAlbums?.data ?? []
   const recentReviews = recentReviewsResponse?.data ?? []
   const popularReviews = popularReviewsResponse?.data ?? []
-  const popularMembers = popularMembersData?.data ?? []
 
-  // "Just Reviewed" = releases from recent reviews, deduped
   const justReviewedReleases = dedupeById(
-    recentReviews.map((r) => r.release).filter(Boolean) as Release[]
+    recentReviews.map((r) => r.release).filter(Boolean) as Release[],
   ).slice(0, 12)
 
-  // Build reviewer stats from recent reviews for sidebar
   const reviewerMap = new Map<string, { user: User; reviewsCount: number; likesCount: number }>()
   for (const review of recentReviews) {
     const existing = reviewerMap.get(review.user.id)
@@ -138,80 +116,75 @@ export default async function ReleasesPage() {
     .sort((a, b) => b.likesCount - a.likesCount || b.reviewsCount - a.reviewsCount)
     .slice(0, 5)
 
-  // "Crew Picks" = sidebar 6-poster grid (top popular albums)
   const crewPicks = popularAlbumReleases.slice(0, 6)
 
   return (
     <main
-      className="min-h-screen text-[#99aabb] font-['GraphikWeb',_-apple-system,_BlinkMacSystemFont,_'Segoe_UI',_sans-serif]"
+      className="min-h-screen font-['GraphikWeb',_-apple-system,_BlinkMacSystemFont,_'Segoe_UI',_sans-serif] text-[#99aabb]"
       style={{ backgroundColor: '#14181c', backgroundImage: 'linear-gradient(to bottom, #2c3440 0px, #14181c 364px)' }}
     >
       <div className="mx-auto max-w-[950px] px-4 py-6">
-
-        {/* ── Browse By Nav Bar ──────────────────────────────────────────── */}
         <BrowseByNav />
 
-        {/* ── Popular Releases This Week — large 4-poster carousel ─────── */}
+        {/* Popular Releases This Week */}
         <section className="mb-8">
-          <div className="flex items-center justify-between border-b border-[#445566] pb-1.5 mb-4">
+          <div className="mb-4 flex items-center justify-between border-b border-[#445566] pb-1.5">
             <h2 className="text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb]">
               Popular Releases This Week
             </h2>
             <Link
               href="/releases/popular"
-              className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] hover:text-white transition-colors"
+              className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] transition-colors hover:text-white"
             >
               More
             </Link>
           </div>
 
-          <div className="flex gap-[10px]">
+          <div className="grid grid-cols-2 gap-[10px] sm:grid-cols-4">
             {popularReleases.slice(0, 4).map((release) => (
               <LargePosterItem key={release.id} release={release} />
             ))}
           </div>
         </section>
 
-        {/* ── Just Reviewed — full-width 12 small portrait posters ─────── */}
-        {justReviewedReleases.length > 0 && (
+        {/* Just Reviewed */}
+        {justReviewedReleases.length > 0 ? (
           <section className="mb-8">
-            <div className="flex items-center justify-between border-b border-[#445566] pb-1.5 mb-4">
+            <div className="mb-4 flex items-center justify-between border-b border-[#445566] pb-1.5">
               <h2 className="text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb]">
                 Just Reviewed…
               </h2>
               <Link
                 href="/reviews"
-                className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] hover:text-white transition-colors"
+                className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] transition-colors hover:text-white"
               >
                 More
               </Link>
             </div>
-            <div className="grid grid-cols-12 gap-[6px]">
+            <div className="grid grid-cols-4 gap-[6px] sm:grid-cols-6 lg:grid-cols-12">
               {justReviewedReleases.map((release) => (
                 <SmallPosterItem key={release.id} release={release} />
               ))}
             </div>
           </section>
-        )}
+        ) : null}
 
-        {/* ── 2-Column Layout: Reviews + Sidebar ───────────────────────── */}
-        <div className="flex gap-8 items-start">
-
-          {/* Main Column — Popular Reviews This Week (falls back to recent reviews) */}
-          <div className="flex-1 min-w-0">
+        {/* 2-Column Layout: Reviews + Sidebar */}
+        <div className="flex flex-col items-start gap-8 md:flex-row">
+          <div className="w-full min-w-0 flex-1">
             {(() => {
               const reviewsToShow = popularReviews.length > 0 ? popularReviews : recentReviews.slice(0, 4)
               if (reviewsToShow.length === 0) return null
               const isPopular = popularReviews.length > 0
               return (
                 <section>
-                  <div className="flex items-center justify-between border-b border-[#445566] pb-1.5 mb-1">
+                  <div className="mb-1 flex items-center justify-between border-b border-[#445566] pb-1.5">
                     <h2 className="text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb]">
                       {isPopular ? 'Popular Reviews This Week' : 'Recent Reviews'}
                     </h2>
                     <Link
                       href="/reviews/popular"
-                      className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] hover:text-white transition-colors"
+                      className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] transition-colors hover:text-white"
                     >
                       More
                     </Link>
@@ -226,13 +199,10 @@ export default async function ReleasesPage() {
             })()}
           </div>
 
-          {/* Right Sidebar (~230px) */}
-          <div className="w-[230px] shrink-0 space-y-6">
-
-            {/* CREW PICKS — 3×2 poster grid */}
-            {crewPicks.length > 0 && (
+          <aside className="w-full shrink-0 space-y-6 md:w-[220px] lg:w-[230px]">
+            {crewPicks.length > 0 ? (
               <div>
-                <h3 className="text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb] border-b border-[#445566] pb-1.5 mb-3">
+                <h3 className="mb-3 border-b border-[#445566] pb-1.5 text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb]">
                   Crew Picks
                 </h3>
                 <div className="grid grid-cols-3 gap-[6px]">
@@ -241,49 +211,43 @@ export default async function ReleasesPage() {
                   ))}
                 </div>
               </div>
-            )}
+            ) : null}
 
-            {/* POPULAR REVIEWERS */}
-            {popularReviewers.length > 0 && (
+            {popularReviewers.length > 0 ? (
               <div>
-                <div className="flex items-center justify-between border-b border-[#445566] pb-1.5 mb-0">
+                <div className="mb-0 flex items-center justify-between border-b border-[#445566] pb-1.5">
                   <h3 className="text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb]">
                     Popular Reviewers
                   </h3>
                   <Link
                     href="/reviews"
-                    className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] hover:text-white transition-colors"
+                    className="text-[11px] font-normal uppercase tracking-[0.08em] text-[#677788] transition-colors hover:text-white"
                   >
                     More
                   </Link>
                 </div>
                 <div>
-                  {popularReviewers.map(({ user, reviewsCount, likesCount }) => (
+                  {popularReviewers.map(({ user, reviewsCount }) => (
                     <PopularReviewerRow
                       key={user.id}
                       user={user}
                       reviewsCount={reviewsCount}
-                      likesCount={likesCount}
                     />
                   ))}
                 </div>
               </div>
-            )}
+            ) : null}
 
-            {/* CAN'T FIND A RELEASE? */}
             <div>
-              <h3 className="text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb] border-b border-[#445566] pb-1.5 mb-3">
-                Can't find a release?
+              <h3 className="mb-3 border-b border-[#445566] pb-1.5 text-[12px] font-normal uppercase tracking-[0.08em] text-[#99aabb]">
+                Can&apos;t find a release?
               </h3>
-              <p className="text-[13px] text-[#677788] leading-snug">
-                Help keep Zema up to date. Search for any album, EP, single, or mixtape to add it to the catalog.
+              <p className="text-[13px] leading-snug text-[#677788]">
+                Help keep Zeማa up to date. Search for any album, EP, single, or mixtape to add it to the catalog.
               </p>
             </div>
-
-          </div>
-
+          </aside>
         </div>
-
       </div>
     </main>
   )

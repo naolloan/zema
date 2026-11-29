@@ -220,7 +220,7 @@ function LoggedInHomeDashboard() {
         ) : null}
 
         {/* Lower 2-column Letterboxd Body: Popular Reviews + Popular Lists & Activity */}
-        <section className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_300px]">
+        <section className="grid grid-cols-1 gap-10 md:grid-cols-[1fr_260px] lg:grid-cols-[1fr_300px]">
           <div className="min-w-0">
             <div className="mb-2 flex items-baseline justify-between border-b border-[#445566]/55 pb-2">
               <h2 className="font-['GraphikWeb',_-apple-system,_BlinkMacSystemFont,_'Segoe_UI',_sans-serif] text-[12px] font-normal uppercase tracking-[0.12em] text-[#99aabb]">

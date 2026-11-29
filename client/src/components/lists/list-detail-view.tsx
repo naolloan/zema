@@ -323,7 +323,7 @@ export function ListDetailView({ listId }: { listId: string }) {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_230px]">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_220px] lg:grid-cols-[1fr_230px]">
               <div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#99aabb]">
                   <Link href={userHref(list.user)} className="inline-flex items-center gap-2 hover:text-white">

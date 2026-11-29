@@ -141,11 +141,12 @@ function BackgroundArtwork({ releases }: { releases: Release[] }) {
         <img
           src={artworkReleases[0].artworkUrl || ''}
           alt=""
-          className="absolute inset-0 h-full w-full scale-[1.04] object-cover opacity-72 blur-[0.5px]"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full scale-[1.04] object-cover opacity-[0.72] blur-[0.5px]"
         />
       </div>
       <div className="lb-backdrop-mask opacity-[0.94]" />
-      <div className="absolute inset-x-0 bottom-0 h-[310px] bg-gradient-to-b from-transparent via-[#14181c]/76 to-[#14181c]" />
+      <div className="absolute inset-x-0 bottom-0 h-[310px] bg-gradient-to-b from-transparent via-[#14181c]/[0.76] to-[#14181c]" />
       <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#14181c]/60 to-transparent" />
     </div>
   )

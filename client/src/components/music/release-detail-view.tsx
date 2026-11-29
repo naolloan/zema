@@ -143,6 +143,15 @@ function LetterboxdHistogram({
   )
 }
 
+function formatRankTypeLabel(type: 'ALBUM' | 'EP' | 'SINGLE' | 'MIXTAPE') {
+  return {
+    ALBUM: 'Albums',
+    EP: 'EPs',
+    SINGLE: 'Singles',
+    MIXTAPE: 'Mixtapes',
+  }[type]
+}
+
 export function ReleaseDetailView({ releaseId }: { releaseId: string }) {
   const [release, setRelease] = useState<Release | null>(null)
   const [activeTab, setActiveTab] = useState<MetadataTab>('tracks')
@@ -318,6 +327,10 @@ export function ReleaseDetailView({ releaseId }: { releaseId: string }) {
             <img
               src={release.artworkUrl}
               alt=""
+              referrerPolicy="no-referrer"
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
               className="h-full w-full scale-110 object-cover opacity-45 blur-md"
             />
           </div>
@@ -326,10 +339,10 @@ export function ReleaseDetailView({ releaseId }: { releaseId: string }) {
         </div>
       ) : null}
 
-      <div className="relative z-10 mx-auto max-w-[950px] px-4 pt-10 sm:px-6 lg:pt-28">
-        <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)_230px]">
+      <div className="relative z-10 mx-auto max-w-[950px] px-4 pt-16 sm:px-6 lg:pt-28">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)_230px]">
           {/* Left Sticky Column: Cover Art + Stats + Where to Listen */}
-          <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+          <aside className="mx-auto w-full max-w-[220px] space-y-4 md:mx-0 md:max-w-none lg:sticky lg:top-20 lg:self-start">
             <div className="overflow-hidden rounded-[3px] border border-white/15 bg-[#1f2b38] shadow-[0_14px_38px_rgba(0,0,0,0.65)]">
               <CoverArt title={release.title} artworkUrl={release.artworkUrl} className="w-full rounded-none" />
             </div>
@@ -355,7 +368,7 @@ export function ReleaseDetailView({ releaseId }: { releaseId: string }) {
                 className="flex items-center gap-2 rounded-[3px] border border-[#2c3440] bg-[#1f2b38] px-3 py-2 text-xs font-semibold text-[#cde] transition hover:border-[#40bcf4]/40 hover:text-white"
               >
                 <Trophy className="h-3.5 w-3.5 text-[#f0b429]" />
-                <span>#{release.ranking.rank} in Top 250 {release.type}s</span>
+                <span>#{release.ranking.rank} in Top 250 {formatRankTypeLabel(release.ranking.type)}</span>
               </Link>
             ) : null}
 
@@ -417,7 +430,7 @@ export function ReleaseDetailView({ releaseId }: { releaseId: string }) {
                 </span>
               </div>
 
-              {release.description ? (
+              {release.description && !(release.type === 'ALBUM' && /^(song|single) by /i.test(release.description.trim())) ? (
                 <p className="mt-5 font-['TiemposTextWeb',_Georgia,_serif] text-[15px] leading-[1.65] text-[#9ab]">
                   {release.description}
                 </p>
@@ -596,7 +609,7 @@ export function ReleaseDetailView({ releaseId }: { releaseId: string }) {
           </section>
 
           {/* Right Sidebar: Action Box + Ratings Histogram + Friends + Lists + Similar */}
-          <aside className="space-y-6 lg:sticky lg:top-20 lg:self-start">
+          <aside className="space-y-6 md:col-span-2 md:max-w-[340px] lg:col-span-1 lg:max-w-none lg:sticky lg:top-20 lg:self-start">
             <ReleaseActionPanel release={release} onReleaseChange={handleReleaseChange} onDiaryCreated={refreshReviews} />
 
             <LetterboxdHistogram release={release} onOpenRatingUsers={handleOpenRatingUsers} />
@@ -646,11 +659,21 @@ export function ReleaseDetailView({ releaseId }: { releaseId: string }) {
                 <span className="text-[12px] font-normal uppercase tracking-[0.08em] text-[#9ab]">Similar</span>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {similar.length ? similar.map((item) => (
-                  <Link key={item.id} href={releaseHref(item)} title={item.title} className="group block overflow-hidden rounded-[2px] border border-transparent transition hover:border-[#00c030]">
-                    <CoverArt title={item.title} artworkUrl={item.artworkUrl} className="rounded-none" />
-                  </Link>
-                )) : <p className="col-span-full text-xs text-[#678]">No similar releases yet.</p>}
+                {(() => {
+                  const dedupedSimilar: Release[] = []
+                  const seenKeys = new Set<string>()
+                  for (const item of similar) {
+                    const key = `${item.title.trim().toLowerCase()}::${item.type}`
+                    if (seenKeys.has(key)) continue
+                    seenKeys.add(key)
+                    dedupedSimilar.push(item)
+                  }
+                  return dedupedSimilar.length ? dedupedSimilar.map((item) => (
+                    <Link key={item.id} href={releaseHref(item)} title={item.title} className="group block overflow-hidden rounded-[2px] border border-transparent transition hover:border-[#00c030]">
+                      <CoverArt title={item.title} artworkUrl={item.artworkUrl} className="rounded-none" />
+                    </Link>
+                  )) : <p className="col-span-full text-xs text-[#678]">No similar releases yet.</p>
+                })()}
               </div>
             </section>
           </aside>

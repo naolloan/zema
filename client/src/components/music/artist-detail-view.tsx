@@ -87,7 +87,17 @@ export function ArtistDetailView({ artistId }: { artistId: string }) {
       return new Date(b.releaseDate || 0).getTime() - new Date(a.releaseDate || 0).getTime()
     })
 
-    return items
+    const deduped: Release[] = []
+    const seenKeys = new Set<string>()
+    for (const release of items) {
+      const year = release.releaseDate ? new Date(release.releaseDate).getUTCFullYear() : ''
+      const key = `${release.title.trim().toLowerCase()}::${release.type}::${year}`
+      if (seenKeys.has(key)) continue
+      seenKeys.add(key)
+      deduped.push(release)
+    }
+
+    return deduped
   }, [artist, formatFilter, roleTab, sortBy])
 
   if (loading) {
@@ -128,7 +138,7 @@ export function ArtistDetailView({ artistId }: { artistId: string }) {
         </header>
 
         {/* Letterboxd 2-column Person Page Body */}
-        <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_230px]">
+        <div className="mt-6 grid grid-cols-1 gap-10 md:grid-cols-[1fr_210px] lg:grid-cols-[1fr_230px]">
           {/* Left: Role Tabs + Controls + Poster Grid */}
           <section className="min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2c3440] pb-2.5">
@@ -140,8 +150,8 @@ export function ArtistDetailView({ artistId }: { artistId: string }) {
                     onClick={() => setRoleTab(tab.id)}
                     className={
                       roleTab === tab.id
-                        ? 'border-b-2 border-[#00c030] pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-white'
-                        : 'border-b-2 border-transparent pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-[#99aabb] transition hover:text-white'
+                        ? 'border-b-2 border-[#00c030] pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-white outline-none'
+                        : 'border-b-2 border-transparent pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-[#99aabb] outline-none transition hover:text-white'
                     }
                   >
                     {tab.label}
@@ -215,23 +225,23 @@ export function ArtistDetailView({ artistId }: { artistId: string }) {
           {/* Right Sidebar: Bio, Stats, Genres, Links */}
           <aside className="space-y-6 lg:sticky lg:top-20 lg:self-start">
             <div className="grid grid-cols-3 divide-x divide-[#2c3440] rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/60 py-3 text-center">
-              <div>
+              <div className="px-1.5">
                 <p className="font-['TiemposTextWeb',_Georgia,_serif] text-lg font-bold text-white">
                   {artist.releaseCount}
                 </p>
-                <p className="text-[10px] uppercase tracking-wider text-[#667788]">Releases</p>
+                <p className="truncate text-[9px] uppercase tracking-[0.04em] text-[#667788]">Releases</p>
               </div>
-              <div>
+              <div className="px-1.5">
                 <p className="font-['TiemposTextWeb',_Georgia,_serif] text-lg font-bold text-white">
                   {artist.spotifyPopularity ?? '—'}
                 </p>
-                <p className="text-[10px] uppercase tracking-wider text-[#667788]">Popularity</p>
+                <p className="truncate text-[9px] uppercase tracking-[0.04em] text-[#667788]">Popularity</p>
               </div>
-              <div>
+              <div className="px-1.5">
                 <p className="font-['TiemposTextWeb',_Georgia,_serif] text-lg font-bold text-white">
                   {artist.spotifyFollowers ? formatCompactCount(artist.spotifyFollowers) : '—'}
                 </p>
-                <p className="text-[10px] uppercase tracking-wider text-[#667788]">Followers</p>
+                <p className="truncate text-[9px] uppercase tracking-[0.04em] text-[#667788]">Followers</p>
               </div>
             </div>
 

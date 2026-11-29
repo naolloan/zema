@@ -16,6 +16,7 @@ export function clearHomeCache() {
 function serializeHomepageRelease(release: any) {
   return {
     id: release.id,
+    slug: release.slug ?? null,
     title: release.title,
     type: release.type,
     releaseDate: release.releaseDate ?? null,
@@ -23,6 +24,7 @@ function serializeHomepageRelease(release: any) {
     artist: release.artist
       ? {
           id: release.artist.id,
+          slug: release.artist.slug ?? null,
           name: release.artist.name,
           type: release.artist.type,
         }
@@ -32,6 +34,7 @@ function serializeHomepageRelease(release: any) {
       position: credit.position,
       artist: {
         id: credit.artist.id,
+        slug: credit.artist.slug ?? null,
         name: credit.artist.name,
         type: credit.artist.type,
       },

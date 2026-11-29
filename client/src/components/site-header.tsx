@@ -143,10 +143,10 @@ export function SiteHeader() {
     ? 'group/header absolute left-0 right-0 top-0 z-50 bg-transparent transition-colors duration-150'
     : isCatalogPage
       ? 'group/header relative z-10 bg-transparent'
-      : 'group/header sticky top-0 z-50 border-b border-white/10 bg-[#14181c]/96 shadow-[0_1px_0_rgba(255,255,255,0.03)] backdrop-blur-md transition-colors'
+      : 'group/header sticky top-0 z-50 border-b border-white/10 bg-[#14181c]/[0.96] shadow-[0_1px_0_rgba(255,255,255,0.03)] backdrop-blur-md transition-colors'
 
   const headerInnerClass = isHomePage
-    ? 'mx-auto flex h-[72px] max-w-[950px] items-center justify-between px-4 transition-colors duration-150 hover:bg-[#14181c]/34 sm:px-6'
+    ? 'mx-auto flex h-[72px] max-w-[950px] items-center justify-between px-4 transition-colors duration-150 hover:bg-[#14181c]/[0.34] sm:px-6'
     : 'mx-auto flex h-[72px] max-w-[950px] items-center justify-between px-4 sm:px-6'
 
   return (

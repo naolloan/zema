@@ -36,42 +36,7 @@ app.use(helmet({
 }));
 app.use(compression());
 
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: 'Too many requests from this IP, please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use('/api/', limiter);
-
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: Number(process.env.AUTH_RATE_LIMIT_MAX || 25),
-  message: 'Too many authentication attempts. Please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-const writeLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: Number(process.env.WRITE_RATE_LIMIT_MAX || 120),
-  message: 'Too many write requests from this IP, please slow down and try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-const unsafeMethodWriteLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    next();
-    return;
-  }
-
-  writeLimiter(req, res, next);
-};
-
-// CORS configuration
+// CORS configuration (must precede rate limiters so 429/error responses keep CORS headers)
 const allowedOrigins = new Set([
   'http://localhost:3000',
   'http://localhost:3001',
@@ -92,7 +57,7 @@ if (process.env.ALLOWED_ORIGINS) {
     .forEach((origin) => allowedOrigins.add(origin));
 }
 
-app.use(cors({
+const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.has(origin)) {
       callback(null, true);
@@ -102,7 +67,48 @@ app.use(cors({
     callback(new Error(`Origin ${origin} not allowed by CORS`));
   },
   credentials: true,
-}));
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+
+// Rate limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: Number(process.env.API_RATE_LIMIT_MAX || 1000),
+  skip: (req) => req.method === 'OPTIONS',
+  message: 'Too many requests from this IP, please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/', limiter);
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX || 25),
+  skip: (req) => req.method === 'OPTIONS',
+  message: 'Too many authentication attempts. Please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const writeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.WRITE_RATE_LIMIT_MAX || 120),
+  skip: (req) => req.method === 'OPTIONS',
+  message: 'Too many write requests from this IP, please slow down and try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const unsafeMethodWriteLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    next();
+    return;
+  }
+
+  writeLimiter(req, res, next);
+};
 
 app.use((req, res, next) => {
   const startedAt = Date.now();

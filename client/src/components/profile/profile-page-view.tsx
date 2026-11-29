@@ -467,7 +467,7 @@ export function ProfilePageView({ profileId, self = false, initialTab }: Profile
         {/* Active Section Body */}
         <div className="mt-7">
           {selectedTab === 'overview' ? (
-            <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_240px]">
+            <div className="grid grid-cols-1 gap-10 md:grid-cols-[1fr_220px] lg:grid-cols-[1fr_240px]">
               {/* Overview Main Left Column */}
               <div className="min-w-0 space-y-9">
                 {/* Favorite Albums / Releases 4-up */}
