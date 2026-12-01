@@ -12,10 +12,13 @@ export const errorHandler = (
   next: NextFunction
 ) => {
   const statusCode = err.statusCode || 500;
-  const message = err.message || 'Internal Server Error';
+  const rawMessage = err.message || 'Internal Server Error';
+  const isInternalError =
+    !err.isOperational &&
+    (statusCode >= 500 || rawMessage.includes('prisma.') || rawMessage.includes('Transaction API error'));
+  const message = isInternalError ? 'Internal server error. Please try again.' : rawMessage;
 
-  // Log error details in development
-  if (process.env.NODE_ENV === 'development') {
+  if (process.env.NODE_ENV === 'development' || isInternalError) {
     console.error('Error:', {
       message: err.message,
       stack: err.stack,
@@ -26,7 +29,7 @@ export const errorHandler = (
 
   res.status(statusCode).json({
     error: message,
-    ...(process.env.NODE_ENV === 'development' && {
+    ...(process.env.NODE_ENV === 'development' && !isInternalError && {
       details: {
         stack: err.stack,
       },

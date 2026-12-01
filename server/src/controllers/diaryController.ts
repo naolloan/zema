@@ -164,87 +164,104 @@ class DiaryController {
           },
         });
 
-        await tx.releaseListen?.upsert({
-          where: {
-            userId_releaseId: {
-              userId,
-              releaseId,
-            },
-          },
-          update: {},
-          create: {
-            userId,
-            releaseId,
-          },
-        });
+        const sideEffects: Promise<unknown>[] = [];
 
-        await tx.wantToHear.deleteMany({
-          where: {
-            userId,
-            releaseId,
-          },
-        });
-
-        if (parsedRating !== null) {
-          await tx.rating?.upsert({
-            where: {
-              userId_releaseId: {
+        if (tx.releaseListen) {
+          sideEffects.push(
+            tx.releaseListen.upsert({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId,
+                },
+              },
+              update: {},
+              create: {
                 userId,
                 releaseId,
               },
-            },
-            update: { value: parsedRating },
-            create: {
-              userId,
-              releaseId,
-              value: parsedRating,
-            },
-          });
+            }),
+          );
         }
 
-        if (isLiked === true) {
-          await tx.releaseLike?.upsert({
+        sideEffects.push(
+          tx.wantToHear.deleteMany({
             where: {
-              userId_releaseId: {
+              userId,
+              releaseId,
+            },
+          }),
+        );
+
+        if (parsedRating !== null && tx.rating) {
+          sideEffects.push(
+            tx.rating.upsert({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId,
+                },
+              },
+              update: { value: parsedRating },
+              create: {
+                userId,
+                releaseId,
+                value: parsedRating,
+              },
+            }),
+          );
+        }
+
+        if (isLiked === true && tx.releaseLike) {
+          sideEffects.push(
+            tx.releaseLike.upsert({
+              where: {
+                userId_releaseId: {
+                  userId,
+                  releaseId,
+                },
+              },
+              update: {},
+              create: {
                 userId,
                 releaseId,
               },
-            },
-            update: {},
-            create: {
-              userId,
-              releaseId,
-            },
-          });
-        } else if (isLiked === false) {
-          await tx.releaseLike?.deleteMany({
-            where: {
-              userId,
-              releaseId,
-            },
-          });
+            }),
+          );
+        } else if (isLiked === false && tx.releaseLike) {
+          sideEffects.push(
+            tx.releaseLike.deleteMany({
+              where: {
+                userId,
+                releaseId,
+              },
+            }),
+          );
         }
 
         if (shouldCreateReview) {
-          await tx.review.create({
-            data: {
-              content: normalizedReviewContent,
-              userId,
-              releaseId,
-              diaryEntryId: diaryEntry.id,
-              ratingValue: parsedRating,
-              relisten: Boolean(relisten),
-              containsSpoilers: Boolean(containsSpoilers),
-              tags: normalizedTags,
-            },
-          });
+          sideEffects.push(
+            tx.review.create({
+              data: {
+                content: normalizedReviewContent,
+                userId,
+                releaseId,
+                diaryEntryId: diaryEntry.id,
+                ratingValue: parsedRating,
+                relisten: Boolean(relisten),
+                containsSpoilers: Boolean(containsSpoilers),
+                tags: normalizedTags,
+              },
+            }),
+          );
         }
 
+        await Promise.all(sideEffects);
         return tx.diaryEntry.findUnique({
           where: { id: diaryEntry.id },
           include: diaryEntryInclude,
         });
-      });
+      }, { maxWait: 10000, timeout: 15000 });
 
       const [entryWithRating] = await this.attachRatings(createdEntry ? [createdEntry] : []);
       if (res.locals) {

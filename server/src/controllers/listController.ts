@@ -203,7 +203,7 @@ class ListController {
           where: { id: created.id },
           include: listPreviewInclude,
         });
-      });
+      }, { maxWait: 10000, timeout: 15000 });
 
       res.status(201).json({
         success: true,

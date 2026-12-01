@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Headphones, Heart, Star, Search } from 'lucide-react'
 import type { Release } from '@/types'
 import { CoverArt } from './cover-art'
@@ -35,15 +36,44 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
   const [tagsInput, setTagsInput] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
+  useEffect(() => {
+    if (!isOpen) return
     if (initialRelease) {
       setSelectedRelease(initialRelease)
       setRating(initialRelease.userRating?.value || 0)
       setIsLiked(Boolean(initialRelease.isLiked))
       setIsReListen(Boolean(initialRelease.isListened || initialRelease.isLogged))
+    } else {
+      setSelectedRelease(null)
+      setSearchQuery('')
+      setSearchResults([])
+      setListenedAt(new Date().toISOString().split('T')[0])
+      setRating(0)
+      setIsLiked(false)
+      setIsReListen(false)
+      setReviewContent('')
+      setTagsInput('')
+      setContainsSpoilers(false)
+      setError(null)
     }
-  }, [initialRelease])
+  }, [initialRelease, isOpen])
 
   useEffect(() => {
     if (!searchQuery.trim()) {
@@ -64,7 +94,7 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
     return () => clearTimeout(timer)
   }, [searchQuery])
 
-  if (!isOpen) return null
+  if (!isOpen || !mounted) return null
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -91,30 +121,34 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
       setReviewContent('')
       setTagsInput('')
       setContainsSpoilers(false)
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('zema:diary-logged', { detail: { releaseId: selectedRelease.id } }))
+      }
       onLogged?.()
       onClose()
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Unable to save entry. Please try again.')
+      const msg = err?.response?.data?.error
+      setError(typeof msg === 'string' ? msg : 'Unable to save entry. Please try again.')
     } finally {
       setSubmitting(false)
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="z-panel relative w-full max-w-xl overflow-hidden border border-white/10 bg-[#1f2b38] p-6 shadow-2xl">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[3px] border border-[#445566] bg-[#1f2b38] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-full p-1 text-white/50 transition hover:bg-white/10 hover:text-white"
+          className="absolute right-4 top-4 rounded-[3px] p-1 text-[#99aabb] transition hover:bg-[#2c3440] hover:text-white"
         >
           <X className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-2 border-b border-white/10 pb-4">
+        <div className="flex items-center gap-2 border-b border-[#2c3440] pb-4">
           <Headphones className="h-5 w-5 text-[#00c030]" />
-          <h2 className="text-xl font-bold text-white">I LISTENED TO...</h2>
+          <h2 className="text-lg font-bold uppercase tracking-[0.08em] text-white">I listened to…</h2>
         </div>
 
         {/* Release Selection / Search if no initial release */}
@@ -139,8 +173,13 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
                   <button
                     key={rel.id}
                     type="button"
-                    onClick={() => setSelectedRelease(rel)}
-                    className="flex w-full items-center gap-3 rounded bg-[#2c3440] p-2 text-left transition hover:bg-white/10"
+                    onClick={() => {
+                      setSelectedRelease(rel)
+                      setRating(rel.userRating?.value || 0)
+                      setIsLiked(Boolean(rel.isLiked))
+                      setIsReListen(Boolean(rel.isListened || rel.isLogged))
+                    }}
+                    className="flex w-full items-center gap-3 rounded-[3px] border border-[#2c3440] bg-[#2c3440]/80 p-2 text-left transition hover:border-[#445566] hover:bg-[#36424e]"
                   >
                     <CoverArt title={rel.title} artworkUrl={rel.artworkUrl} className="h-10 w-10 rounded" />
                     <div>
@@ -266,14 +305,15 @@ export function LogModal({ isOpen, onClose, initialRelease, onLogged }: LogModal
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded bg-[#00c030] px-6 py-2 text-sm font-bold text-[#14181c] transition hover:bg-[#00a629] disabled:opacity-50"
+                className="rounded-[3px] bg-[#00c030] px-6 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629] disabled:opacity-50"
               >
-                {submitting ? 'SAVING...' : 'SAVE ENTRY'}
+                {submitting ? 'Saving...' : 'Save entry'}
               </button>
             </div>
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

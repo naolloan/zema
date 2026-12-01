@@ -8,6 +8,8 @@ import { ReleaseQuickMenu } from '@/components/music/release-quick-menu'
 import type { List, Release } from '@/types'
 import { addListItem, createList, deleteList, getMyLists } from '@/lib/auth-api'
 import { searchMusic } from '@/lib/music-api'
+import { listHref } from '@/lib/routes'
+import { parseTagInput } from '@/lib/utils'
 
 const listCategoryOptions = [
   { value: 'MIXED', label: 'Mixed' },
@@ -52,7 +54,14 @@ interface ListManagerProps {
 }
 
 export function ListManager({ userId, lists, onListsChange }: ListManagerProps) {
-  const [form, setForm] = useState({ title: '', description: '', category: 'MIXED' as const, isPublic: true })
+  const [form, setForm] = useState({
+    title: '',
+    description: '',
+    category: 'MIXED' as (typeof listCategoryOptions)[number]['value'],
+    isPublic: true,
+    isRanked: false,
+    tagsInput: '',
+  })
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Release[]>([])
   const [selectedListId, setSelectedListId] = useState<string>('')
@@ -61,11 +70,17 @@ export function ListManager({ userId, lists, onListsChange }: ListManagerProps) 
   const [mutatingId, setMutatingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const orderedLists = useMemo(() => [...lists].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [lists])
+  const orderedLists = useMemo(
+    () => [...lists].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [lists],
+  )
   const selectedList = orderedLists.find((list) => list.id === selectedListId) || null
 
   function getErrorMessage(caught: any, fallback: string) {
-    return caught?.response?.data?.error || caught?.response?.data?.error?.message || fallback
+    const raw = caught?.response?.data?.error
+    if (typeof raw === 'string' && raw.trim()) return raw
+    if (typeof raw?.message === 'string' && raw.message.trim()) return raw.message
+    return fallback
   }
 
   async function refreshLists() {
@@ -81,10 +96,18 @@ export function ListManager({ userId, lists, onListsChange }: ListManagerProps) 
     setLoading(true)
     setError(null)
     try {
-      const created = await createList(form)
+      const tags = parseTagInput(form.tagsInput)
+      const created = await createList({
+        title: form.title,
+        description: form.description,
+        category: form.category,
+        isPublic: form.isPublic,
+        isRanked: form.isRanked,
+        tags: tags.length ? tags : undefined,
+      })
       await refreshLists()
       setSelectedListId(created.id)
-      setForm({ title: '', description: '', category: 'MIXED', isPublic: true })
+      setForm({ title: '', description: '', category: 'MIXED', isPublic: true, isRanked: false, tagsInput: '' })
     } catch (caught: any) {
       setError(getErrorMessage(caught, 'Unable to create list right now.'))
     } finally {
@@ -137,40 +160,98 @@ export function ListManager({ userId, lists, onListsChange }: ListManagerProps) 
   }
 
   return (
-    <div className="grid gap-8 xl:grid-cols-[0.95fr_1.05fr]">
-      <div className="z-panel space-y-4 p-6">
+    <div id="manage-lists" className="grid gap-8 xl:grid-cols-[0.95fr_1.05fr]">
+      <div className="space-y-4 rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/60 p-6">
         <div>
-          <p className="z-kicker">Create list</p>
-          <h3 className="mt-2 text-2xl font-semibold text-white">Start a new collection</h3>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#667788]">Create list</p>
+          <h3 className="mt-1 font-['TiemposTextWeb',_Georgia,_serif] text-2xl font-bold text-white">Start a new collection</h3>
         </div>
         <form onSubmit={handleCreateList} className="space-y-3">
-          <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="List title" className="z-input h-11 w-full border border-white/10 bg-[#14181c] px-4 text-sm text-white placeholder:text-white/36 outline-none focus:border-[#00c030]" />
-          <textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Description" className="z-input min-h-[120px] w-full border border-white/10 bg-[#14181c] px-4 py-3 text-sm text-white placeholder:text-white/36 outline-none focus:border-[#00c030]" />
-          <select value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value as typeof form.category }))} className="z-input h-11 w-full border border-white/10 bg-[#14181c] px-4 text-sm text-white outline-none focus:border-[#00c030]">
-            {listCategoryOptions.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
-          <label className="flex items-center gap-3 text-sm text-white/72"><input type="checkbox" checked={form.isPublic} onChange={(event) => setForm((current) => ({ ...current, isPublic: event.target.checked }))} /> Public list</label>
-          <button type="submit" disabled={loading || !form.title.trim()} className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#00c030] px-5 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629] disabled:cursor-not-allowed disabled:opacity-70">{loading ? <BrandLoader className="h-4 w-auto" /> : <Plus className="h-4 w-4" />}Create list</button>
+          <input
+            value={form.title}
+            onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+            placeholder="List title"
+            className="h-10 w-full rounded-[3px] border border-[#445566] bg-[#14181c] px-3 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
+          />
+          <textarea
+            value={form.description}
+            onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+            placeholder="Description (optional)"
+            className="min-h-[100px] w-full rounded-[3px] border border-[#445566] bg-[#14181c] px-3 py-2 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select
+              value={form.category}
+              onChange={(event) => setForm((current) => ({ ...current, category: event.target.value as typeof form.category }))}
+              className="h-10 w-full rounded-[3px] border border-[#445566] bg-[#14181c] px-3 text-sm text-white outline-none focus:border-[#00c030]"
+            >
+              {listCategoryOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <input
+              value={form.tagsInput}
+              onChange={(event) => setForm((current) => ({ ...current, tagsInput: event.target.value }))}
+              placeholder="Tags (comma separated)"
+              className="h-10 w-full rounded-[3px] border border-[#445566] bg-[#14181c] px-3 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
+            />
+          </div>
+          <div className="flex flex-wrap gap-5 pt-1 text-xs text-[#d8e0e8]">
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.isPublic}
+                onChange={(event) => setForm((current) => ({ ...current, isPublic: event.target.checked }))}
+                className="accent-[#00c030]"
+              />
+              Public list
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.isRanked}
+                onChange={(event) => setForm((current) => ({ ...current, isRanked: event.target.checked }))}
+                className="accent-[#00c030]"
+              />
+              Ranked list (numbered 1…N)
+            </label>
+          </div>
+          <button
+            type="submit"
+            disabled={loading || !form.title.trim()}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-[3px] bg-[#00c030] px-5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {loading ? <BrandLoader className="h-4 w-auto" /> : <Plus className="h-4 w-4" />}
+            Create list
+          </button>
         </form>
 
-        <div className="space-y-3 pt-2">
+        <div className="space-y-2.5 pt-2">
           {orderedLists.map((list) => (
             <div
               key={list.id}
               onClick={() => setSelectedListId(list.id)}
-              className={selectedListId === list.id ? 'flex cursor-pointer items-center justify-between rounded border border-[#00c030]/35 bg-[#00c030]/10 px-4 py-3 transition hover:border-[#00c030]/55' : 'flex cursor-pointer items-center justify-between rounded border border-white/8 bg-[#14181c]/70 px-4 py-3 transition hover:border-white/16 hover:bg-[#2c3440]/78'}
+              className={
+                selectedListId === list.id
+                  ? 'flex cursor-pointer items-center justify-between rounded-[3px] border border-[#00c030]/50 bg-[#00c030]/10 px-4 py-3 transition'
+                  : 'flex cursor-pointer items-center justify-between rounded-[3px] border border-[#2c3440] bg-[#14181c]/70 px-4 py-3 transition hover:border-[#445566]'
+              }
             >
-              <div className="text-left">
-                <p className="font-medium text-white">{list.title}</p>
-                <p className="text-sm text-white/54">{formatListCategory(list.category)} · {list.itemsCount} items</p>
+              <div className="min-w-0 pr-3 text-left">
+                <p className="truncate font-semibold text-white">{list.title}</p>
+                <p className="text-xs text-[#667788]">
+                  {formatListCategory(list.category)} · {list.itemsCount} items
+                  {list.isRanked ? ' · Ranked' : ''}
+                  {!list.isPublic ? ' · Private' : ''}
+                </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <Link
-                  href={`/lists/${list.id}`}
+                  href={listHref(list)}
                   onClick={(event) => event.stopPropagation()}
-                  className="rounded-full border border-white/12 px-3 py-2 text-xs font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.06]"
+                  className="rounded-[3px] border border-[#445566] bg-[#2c3440] px-3 py-1.5 text-xs font-semibold text-[#d8e0e8] transition hover:text-white"
                 >
                   Open
                 </Link>
@@ -178,9 +259,10 @@ export function ListManager({ userId, lists, onListsChange }: ListManagerProps) 
                   type="button"
                   onClick={(event) => {
                     event.stopPropagation()
-                    handleDeleteList(list.id)
+                    void handleDeleteList(list.id)
                   }}
-                  className="rounded-full border border-white/12 px-3 py-2 text-xs font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.06]"
+                  aria-label={`Delete ${list.title}`}
+                  className="rounded-[3px] border border-[#445566] bg-[#2c3440] px-2.5 py-1.5 text-xs font-semibold text-[#99aabb] transition hover:text-[#ff8000]"
                 >
                   {mutatingId === list.id ? <BrandLoader className="h-4 w-auto" /> : <Trash2 className="h-4 w-4" />}
                 </button>
@@ -188,59 +270,85 @@ export function ListManager({ userId, lists, onListsChange }: ListManagerProps) 
             </div>
           ))}
           {!orderedLists.length ? (
-            <div className="rounded-[1.35rem] border border-dashed border-white/10 bg-[#111318]/42 px-4 py-5">
+            <div className="rounded-[3px] border border-dashed border-[#445566] bg-[#14181c]/50 px-4 py-5">
               <p className="text-sm font-semibold text-white">No lists yet</p>
-              <p className="mt-2 text-sm leading-6 text-white/58">
-                Start with one public or private list, then come back here to fill it from search.
+              <p className="mt-1.5 text-xs leading-relaxed text-[#99aabb]">
+                Start with one public or private list, then search on the right to fill it.
               </p>
             </div>
           ) : null}
         </div>
       </div>
 
-      <div className="z-panel space-y-4 p-6">
+      <div className="space-y-4 rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/60 p-6">
         <div>
-          <p className="z-kicker text-[#8ecae6]">Add releases</p>
-          <h3 className="mt-2 text-2xl font-semibold text-white">Fill a list from search</h3>
-          <p className="mt-2 text-sm text-white/58">
-            {selectedList ? `Currently adding to ${selectedList.title} · ${formatListCategory(selectedList.category)}` : 'Select a list first to start adding releases.'}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#40bcf4]">Add releases</p>
+          <h3 className="mt-1 font-['TiemposTextWeb',_Georgia,_serif] text-2xl font-bold text-white">Fill a list from search</h3>
+          <p className="mt-1.5 text-xs text-[#99aabb]">
+            {selectedList
+              ? `Adding to "${selectedList.title}" (${formatListCategory(selectedList.category)})`
+              : 'Select one of your lists on the left first to add releases.'}
           </p>
         </div>
-        <form onSubmit={handleSearch} className="flex flex-col gap-3 sm:flex-row">
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search releases" className="z-input h-11 flex-1 border border-white/10 bg-[#14181c] px-4 text-sm text-white placeholder:text-white/36 outline-none focus:border-[#00c030]" />
-          <button type="submit" disabled={searching} className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#00c030] px-5 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629] disabled:cursor-not-allowed disabled:opacity-70">{searching ? <BrandLoader className="h-4 w-auto" /> : <Search className="h-4 w-4" />}Search</button>
+        <form onSubmit={handleSearch} className="flex flex-col gap-2.5 sm:flex-row">
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search releases"
+            className="h-10 flex-1 rounded-[3px] border border-[#445566] bg-[#14181c] px-3 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
+          />
+          <button
+            type="submit"
+            disabled={searching}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-[3px] bg-[#00c030] px-5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {searching ? <BrandLoader className="h-4 w-auto" /> : <Search className="h-4 w-4" />}
+            Search
+          </button>
         </form>
-        {error ? <p className="rounded-2xl border border-[#ff7b54]/30 bg-[#ff7b54]/10 px-4 py-3 text-sm text-[#ffd6cc]">{error}</p> : null}
-        <div className="space-y-3">
+        {error ? (
+          <p className="rounded-[3px] border border-[#ff8000]/40 bg-[#ff8000]/10 px-4 py-2.5 text-xs text-[#ffd2a6]">{error}</p>
+        ) : null}
+        <div className="space-y-2.5">
           {results.slice(0, 8).map((release) => (
-            <div key={release.id} className="z-card flex items-center justify-between gap-4 px-4 py-3">
-              <div>
+            <div key={release.id} className="flex items-center justify-between gap-4 rounded-[3px] border border-[#2c3440] bg-[#14181c]/70 px-4 py-3">
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium text-white">{release.title}</p>
-                  <span className="rounded-full border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8ecae6]">
+                  <p className="truncate font-semibold text-white">{release.title}</p>
+                  <span className="rounded-[2px] border border-[#445566] bg-[#2c3440] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#40bcf4]">
                     {formatReleaseType(release.type)}
                   </span>
                 </div>
-                <p className="text-sm text-white/54">{release.artistCredits.map((credit) => credit.artist.name).join(', ')}</p>
+                <p className="truncate text-xs text-[#99aabb]">{release.artistCredits.map((credit) => credit.artist.name).join(', ')}</p>
               </div>
-              <div className="flex items-center gap-3">
-                <ReleaseQuickMenu release={release} />
-                <button type="button" disabled={!selectedListId || mutatingId === release.id} onClick={() => handleAdd(release.id)} className="rounded-md bg-[#00c030] px-4 py-2 text-sm font-semibold text-[#14181c] transition hover:bg-[#00a629] disabled:cursor-not-allowed disabled:opacity-60">{mutatingId === release.id ? <BrandLoader className="h-4 w-auto" /> : 'Add'}</button>
+              <div className="flex shrink-0 items-center gap-2">
+                <ReleaseQuickMenu
+                  release={release}
+                  buttonClassName="inline-flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#445566] bg-[#2c3440] text-[#d8e0e8] transition hover:text-white"
+                />
+                <button
+                  type="button"
+                  disabled={!selectedListId || mutatingId === release.id}
+                  onClick={() => handleAdd(release.id)}
+                  className="rounded-[3px] bg-[#00c030] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {mutatingId === release.id ? <BrandLoader className="h-4 w-auto" /> : 'Add'}
+                </button>
               </div>
             </div>
           ))}
           {query.trim() && !searching && results.length === 0 ? (
-            <p className="rounded-2xl border border-white/8 bg-[#111318]/70 px-4 py-3 text-sm text-white/60">
+            <p className="rounded-[3px] border border-[#2c3440] bg-[#14181c]/60 px-4 py-3 text-xs text-[#99aabb]">
               {selectedList?.category && selectedList.category !== 'MIXED'
                 ? `No ${formatListCategory(selectedList.category).toLowerCase()} matched that search.`
                 : 'No releases matched that search.'}
             </p>
           ) : null}
           {!query.trim() && !results.length ? (
-            <div className="rounded-[1.35rem] border border-dashed border-white/10 bg-[#111318]/42 px-4 py-5">
+            <div className="rounded-[3px] border border-dashed border-[#445566] bg-[#14181c]/50 px-4 py-5">
               <p className="text-sm font-semibold text-white">Search to add releases</p>
-              <p className="mt-2 text-sm leading-6 text-white/58">
-                Pick a list, search a title or artist, then use the shared release menu or the add button to build it out.
+              <p className="mt-1.5 text-xs leading-relaxed text-[#99aabb]">
+                Select a list on the left, search by title or artist, and click Add to append it.
               </p>
             </div>
           ) : null}

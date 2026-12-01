@@ -18,6 +18,7 @@ client/.env.*
 
 # Build output
 client/.next/
+client/.next*/
 client/out/
 server/dist/
 dist/

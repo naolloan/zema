@@ -111,6 +111,15 @@ export default function DiaryPage() {
     }
   }, [clearSession, hydrated, user?.id])
 
+  useEffect(() => {
+    if (!hydrated || !user?.id) return
+    const handleLogged = () => {
+      void loadDiary()
+    }
+    window.addEventListener('zema:diary-logged', handleLogged)
+    return () => window.removeEventListener('zema:diary-logged', handleLogged)
+  }, [hydrated, user?.id])
+
   const filteredGroups = useMemo(() => {
     if (filter === 'all') return groups
     return groups

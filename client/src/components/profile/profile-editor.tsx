@@ -404,7 +404,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         value={form.username}
         onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
         placeholder="Username"
-        className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+        className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
       />
       <p className="-mt-1 px-1 text-xs text-white/55">Unique handle used in profile links and sign in. Letters, numbers, `.`, `_`, and `-`.</p>
       {usernameStatus.state !== 'idle' ? (
@@ -425,7 +425,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         value={form.displayName}
         onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
         placeholder="Display name"
-        className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+        className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
       />
 
       <div className="z-card p-4">
@@ -433,7 +433,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         <select
           value={form.commentPermission}
           onChange={(event) => setForm((current) => ({ ...current, commentPermission: event.target.value as 'ANYONE' | 'FOLLOWING' | 'SELF' }))}
-          className="z-input mt-3 h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black outline-none"
+          className="z-input mt-3 h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white outline-none focus:border-[#00c030]"
         >
           <option value="ANYONE">Anyone</option>
           <option value="FOLLOWING">People you follow</option>
@@ -529,7 +529,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
                   value={form.avatarUrl}
                   onChange={(event) => handleAvatarUrlChange(event.target.value)}
                   placeholder="https://example.com/your-photo.jpg"
-                  className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+                  className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
                 />
                 <p className="text-xs leading-6 text-white/55">Paste a direct image URL if you prefer not to upload a file.</p>
               </div>
@@ -553,7 +553,7 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
         value={form.bio}
         onChange={(event) => setForm((current) => ({ ...current, bio: event.target.value }))}
         placeholder="Write a short bio"
-        className="z-input min-h-[120px] w-full border border-white/10 bg-white/8 px-4 py-3 text-sm text-black placeholder:text-black/36 outline-none"
+        className="z-input min-h-[120px] w-full border border-[#445566] bg-[#14181c] px-4 py-3 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
       />
 
       <div className="z-card p-4">
@@ -567,21 +567,21 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
             onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))}
             onKeyDown={handlePasswordFieldKeyDown}
             placeholder="Current password"
-            className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
           />
           <PasswordInput
             value={passwordForm.newPassword}
             onChange={(event) => setPasswordForm((current) => ({ ...current, newPassword: event.target.value }))}
             onKeyDown={handlePasswordFieldKeyDown}
             placeholder="New password"
-            className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
           />
           <PasswordInput
             value={passwordForm.confirmPassword}
             onChange={(event) => setPasswordForm((current) => ({ ...current, confirmPassword: event.target.value }))}
             onKeyDown={handlePasswordFieldKeyDown}
             placeholder="Confirm new password"
-            className="z-input h-11 w-full border border-white/10 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
           />
           <button
             type="button"
@@ -610,13 +610,13 @@ export function ProfileEditor({ profile, onProfileChange }: ProfileEditorProps) 
             value={deleteForm.currentPassword}
             onChange={(event) => setDeleteForm((current) => ({ ...current, currentPassword: event.target.value }))}
             placeholder="Current password (if applicable)"
-            className="z-input h-11 w-full border border-white/14 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
           />
           <input
             value={deleteForm.confirmation}
             onChange={(event) => setDeleteForm((current) => ({ ...current, confirmation: event.target.value }))}
             placeholder='Type "DELETE" to confirm'
-            className="z-input h-11 w-full border border-white/14 bg-white/8 px-4 text-sm text-black placeholder:text-black/36 outline-none"
+            className="z-input h-11 w-full border border-[#445566] bg-[#14181c] px-4 text-sm text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
           />
           <button
             type="button"

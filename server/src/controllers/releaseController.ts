@@ -1028,44 +1028,44 @@ class ReleaseController {
       }
 
       const rating = await prisma.$transaction(async (tx) => {
-        const upsertedRating = await tx.rating.upsert({
-          where: {
-            userId_releaseId: {
+        const [upsertedRating] = await Promise.all([
+          tx.rating.upsert({
+            where: {
+              userId_releaseId: {
+                userId,
+                releaseId: release!.id,
+              },
+            },
+            update: { value: parsedValue },
+            create: {
+              userId,
+              releaseId: release!.id,
+              value: parsedValue,
+            },
+          }),
+          tx.releaseListen.upsert({
+            where: {
+              userId_releaseId: {
+                userId,
+                releaseId: release!.id,
+              },
+            },
+            update: {},
+            create: {
               userId,
               releaseId: release!.id,
             },
-          },
-          update: { value: parsedValue },
-          create: {
-            userId,
-            releaseId: release!.id,
-            value: parsedValue,
-          },
-        });
-
-        await tx.releaseListen.upsert({
-          where: {
-            userId_releaseId: {
+          }),
+          tx.wantToHear.deleteMany({
+            where: {
               userId,
               releaseId: release!.id,
             },
-          },
-          update: {},
-          create: {
-            userId,
-            releaseId: release!.id,
-          },
-        });
-
-        await tx.wantToHear.deleteMany({
-          where: {
-            userId,
-            releaseId: release!.id,
-          },
-        });
+          }),
+        ]);
 
         return upsertedRating;
-      });
+      }, { maxWait: 10000, timeout: 15000 });
 
       if (res.locals) {
         res.locals.cacheReleaseId = release.id;
@@ -1309,29 +1309,30 @@ class ReleaseController {
       }
 
       const listen = await prisma.$transaction(async (tx) => {
-        const upserted = await tx.releaseListen.upsert({
-          where: {
-            userId_releaseId: {
+        const [upserted] = await Promise.all([
+          tx.releaseListen.upsert({
+            where: {
+              userId_releaseId: {
+                userId,
+                releaseId: release!.id,
+              },
+            },
+            update: {},
+            create: {
               userId,
               releaseId: release!.id,
             },
-          },
-          update: {},
-          create: {
-            userId,
-            releaseId: release!.id,
-          },
-        });
-
-        await tx.wantToHear.deleteMany({
-          where: {
-            userId,
-            releaseId: release!.id,
-          },
-        });
+          }),
+          tx.wantToHear.deleteMany({
+            where: {
+              userId,
+              releaseId: release!.id,
+            },
+          }),
+        ]);
 
         return upserted;
-      });
+      }, { maxWait: 10000, timeout: 15000 });
 
       if (res.locals) {
         res.locals.cacheReleaseId = release.id;

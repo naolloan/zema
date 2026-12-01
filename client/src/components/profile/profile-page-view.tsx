@@ -38,6 +38,7 @@ import {
   getUserReleaseLikes,
   getUserReviews,
   getUserWantToHear,
+  removeWantToHear,
 } from '@/lib/auth-api'
 import { artistHref, listHref, releaseHref, userHref } from '@/lib/routes'
 import { formatDate } from '@/lib/utils'
@@ -379,6 +380,13 @@ export function ProfilePageView({ profileId, self = false, initialTab }: Profile
     setWatchlist((current) => [...current, ...response.data])
     setWatchlistTotal(response.pagination.total)
     setLoadingMore(null)
+  }
+
+  async function handleRemoveFromWatchlist(releaseId: string) {
+    if (!self) return
+    await removeWantToHear(releaseId)
+    setWatchlist((current) => current.filter((item) => item.release.id !== releaseId))
+    setWatchlistTotal((current) => Math.max(0, current - 1))
   }
 
   function handleReviewChange(nextReview: Review) {
@@ -756,7 +764,12 @@ export function ProfilePageView({ profileId, self = false, initialTab }: Profile
             <section>
               <SectionHeader
                 title="Listened releases"
-                right={<span className="text-[11px] text-[#667788]">{listenedTotal || totalListened} releases</span>}
+                right={
+                  <span className="text-[11px] text-[#667788]">
+                    {(listenedTotal || totalListened)}{' '}
+                    {(listenedTotal || totalListened) === 1 ? 'release' : 'releases'}
+                  </span>
+                }
               />
               {loadingMore === 'releases' && !listenedLoaded ? (
                 <div className="flex items-center gap-2 py-8 text-sm text-[#99aabb]">
@@ -774,7 +787,13 @@ export function ProfilePageView({ profileId, self = false, initialTab }: Profile
                           showDetails={false}
                           aspectRatio="poster"
                         />
-                        <div className="mt-1 flex min-h-[15px] items-center gap-1.5">
+                        <Link
+                          href={releaseHref(item.release)}
+                          className="mt-1.5 truncate text-[11px] font-semibold text-[#cde] transition hover:text-[#40bcf4]"
+                        >
+                          {item.release.title}
+                        </Link>
+                        <div className="mt-0.5 flex min-h-[15px] items-center gap-1.5">
                           {item.release.userRating ? <LetterboxdStars value={item.release.userRating.value} /> : null}
                           {item.release.isLiked ? (
                             <Heart className="h-2.5 w-2.5 fill-[#ff8000] text-[#ff8000]" aria-label="Liked" />
@@ -865,15 +884,38 @@ export function ProfilePageView({ profileId, self = false, initialTab }: Profile
               />
               {!watchlistLoaded ? (
                 <BrandLoader className="h-4 w-auto" />
-              ) : (
+              ) : watchlist.length ? (
                 <>
-                  <ReleaseGrid releases={watchlist.map((item) => item.release)} emptyLabel="Watchlist is empty." />
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                    {watchlist.map((item) => (
+                      <div key={item.id} className="group relative flex flex-col">
+                        <PosterCard
+                          release={item.release}
+                          variant="letterboxd"
+                          showDetails={false}
+                          aspectRatio="poster"
+                        />
+                        {self ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveFromWatchlist(item.release.id)}
+                            title="Remove from watchlist"
+                            className="mt-1 text-left text-[10px] uppercase tracking-wider text-[#667788] transition hover:text-[#ff8000]"
+                          >
+                            Remove
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                   {watchlist.length < watchlistTotal ? (
                     <LoadMoreButton loading={loadingMore === 'watchlist'} onClick={handleLoadMoreWatchlist}>
                       More from watchlist
                     </LoadMoreButton>
                   ) : null}
                 </>
+              ) : (
+                <EmptyText>Watchlist is empty.</EmptyText>
               )}
             </section>
           ) : null}

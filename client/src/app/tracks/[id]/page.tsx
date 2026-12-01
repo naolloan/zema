@@ -341,7 +341,7 @@ export default function TrackPage() {
                     value={reviewDraft}
                     onChange={(event) => setReviewDraft(event.target.value)}
                     placeholder="Write whatever you want about this song."
-                    className="z-input mt-4 min-h-[140px] w-full border border-white/10 bg-white/8 px-4 py-3 text-sm text-black placeholder:text-black/36 outline-none transition focus:border-white/20"
+                    className="z-input mt-4 min-h-[140px] w-full border border-[#445566] bg-[#14181c] px-4 py-3 text-sm text-white placeholder:text-[#667788] outline-none transition focus:border-[#00c030]"
                   />
                   <div className="mt-4 flex flex-wrap items-center gap-3">
                     <button

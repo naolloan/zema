@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
           placeholder="Email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="z-input h-12 border-white/10 bg-white/8 text-black placeholder:text-white/36"
+          className="z-input h-12 border-[#445566] bg-[#14181c] text-white placeholder:text-[#667788]"
           required
         />
 

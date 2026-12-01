@@ -10,11 +10,11 @@ import { LetterboxdStars } from '@/components/music/letterboxd-stars'
 import { PosterCard } from '@/components/music/poster-card'
 import { UserAvatar } from '@/components/profile/user-avatar'
 import { getActivityFeed, getHomeDashboard } from '@/lib/auth-api'
-import { getPopularLists } from '@/lib/music-api'
+import { getPopularLists, getReleases } from '@/lib/music-api'
 import { listHref, releaseHref, userHref } from '@/lib/routes'
 import { formatDateTime, formatRatingValue } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
-import type { ActivityItem, HomeDashboardData, List, RecentFriendRelease } from '@/types'
+import type { ActivityItem, HomeDashboardData, List, RecentFriendRelease, Release } from '@/types'
 
 interface HomeAuthSwitchProps {
   children: ReactNode
@@ -41,6 +41,7 @@ export function HomeAuthSwitch({ children }: HomeAuthSwitchProps) {
 function LoggedInHomeDashboard() {
   const user = useAuthStore((state) => state.user)
   const [dashboard, setDashboard] = useState<HomeDashboardData | null>(null)
+  const [fallbackPopular, setFallbackPopular] = useState<Release[]>([])
   const [popularLists, setPopularLists] = useState<List[]>([])
   const [activity, setActivity] = useState<ActivityItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -55,12 +56,14 @@ function LoggedInHomeDashboard() {
       getHomeDashboard(),
       getPopularLists(3),
       getActivityFeed('all', 8),
+      getReleases({ sort: 'popular', limit: 6 }),
     ])
-      .then(([homeData, listsData, feedData]) => {
+      .then(([homeData, listsData, feedData, catalogPopular]) => {
         if (!active) return
         setDashboard(homeData)
         setPopularLists(listsData)
         setActivity(feedData.data)
+        setFallbackPopular(catalogPopular?.data ?? [])
       })
       .catch((err) => {
         if (active) {
@@ -91,7 +94,9 @@ function LoggedInHomeDashboard() {
     )
   }
 
-  const popularItems = dashboard?.popularThisWeek.items ?? []
+  const popularItems = dashboard?.popularThisWeek.items?.length
+    ? dashboard.popularThisWeek.items.map((item) => item.release)
+    : fallbackPopular
   const justReviewed = dashboard?.justReviewed ?? []
   const popularReviews = dashboard?.popularReviews ?? []
   const recentByFriends = dashboard?.recentByFriends ?? []
@@ -178,10 +183,10 @@ function LoggedInHomeDashboard() {
           </div>
 
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-            {popularItems.slice(0, 6).map((item) => (
+            {popularItems.slice(0, 6).map((release) => (
               <PosterCard
-                key={item.release.id}
-                release={item.release}
+                key={release.id}
+                release={release}
                 variant="letterboxd"
                 showDetails={false}
                 aspectRatio="poster"

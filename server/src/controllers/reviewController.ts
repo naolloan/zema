@@ -65,47 +65,61 @@ class ReviewController {
 
       const review = parsedRating !== null
         ? await prisma.$transaction(async (tx) => {
-            await tx.rating.upsert({
-              where: {
-                userId_releaseId: {
+            const ops: Promise<unknown>[] = [
+              tx.rating.upsert({
+                where: {
+                  userId_releaseId: {
+                    userId,
+                    releaseId,
+                  },
+                },
+                update: { value: parsedRating },
+                create: {
                   userId,
                   releaseId,
+                  value: parsedRating,
                 },
-              },
-              update: { value: parsedRating },
-              create: {
-                userId,
-                releaseId,
-                value: parsedRating,
-              },
-            });
+              }),
+            ];
 
-            await tx.releaseListen?.upsert({
-              where: {
-                userId_releaseId: {
-                  userId,
-                  releaseId,
-                },
-              },
-              update: {},
-              create: {
-                userId,
-                releaseId,
-              },
-            });
+            if (tx.releaseListen) {
+              ops.push(
+                tx.releaseListen.upsert({
+                  where: {
+                    userId_releaseId: {
+                      userId,
+                      releaseId,
+                    },
+                  },
+                  update: {},
+                  create: {
+                    userId,
+                    releaseId,
+                  },
+                }),
+              );
+            }
 
-            await tx.wantToHear?.deleteMany({
-              where: {
-                userId,
-                releaseId,
-              },
-            });
+            if (tx.wantToHear) {
+              ops.push(
+                tx.wantToHear.deleteMany({
+                  where: {
+                    userId,
+                    releaseId,
+                  },
+                }),
+              );
+            }
 
-            return tx.review.create({
-              data: createData,
-              include: reviewInclude,
-            });
-          })
+            const [createdReview] = await Promise.all([
+              tx.review.create({
+                data: createData,
+                include: reviewInclude,
+              }),
+              ...ops,
+            ]);
+            return createdReview;
+          }, { maxWait: 10000, timeout: 15000 })
         : await prisma.review.create({
             data: createData,
             include: reviewInclude,
