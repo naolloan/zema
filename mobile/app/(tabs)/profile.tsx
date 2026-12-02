@@ -117,7 +117,20 @@ export default function ProfileScreen() {
           <View style={styles.heroActions}>
             <PrimaryButton label="Account settings" onPress={() => router.push('/profile/settings')} />
             <PrimaryButton label="Notifications" onPress={() => router.push('/activity')} variant="ghost" />
-            {profileId ? <PrimaryButton label="Public view" onPress={() => router.push(`/users/${profileId}`)} variant="ghost" /> : null}
+            {profileId ? (
+              <>
+                <PrimaryButton
+                  label="Stats & year"
+                  onPress={() => router.push(`/stats/${encodeURIComponent(profile?.username || profileId)}` as any)}
+                  variant="ghost"
+                />
+                <PrimaryButton
+                  label="Public view"
+                  onPress={() => router.push(`/users/${encodeURIComponent(profile?.username || profileId)}`)}
+                  variant="ghost"
+                />
+              </>
+            ) : null}
           </View>
         </View>
 

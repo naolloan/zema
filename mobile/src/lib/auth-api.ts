@@ -6,13 +6,16 @@ import type {
   MobileFollowState,
   MobileListComment,
   MobileListDetail,
+  MobileListDiscoverySort,
   MobileListItem,
   MobileListSummary,
   MobileLikedReleaseItem,
+  MobileListenedReleaseItem,
   MobileNotificationItem,
   MobilePaginatedEnvelope,
   MobileProfile,
   MobileReviewComment,
+  MobileUsernameAvailabilityResult,
   MobileWantToHearItem,
   PasswordResetRequestResult,
   RegistrationResult,
@@ -131,6 +134,14 @@ export async function getDiscoverLists(sort: 'weekly' | 'recent' | 'liked' = 'we
   return response.data
 }
 
+export async function getRankedLists(sort: MobileListDiscoverySort = 'popular', limit = 12, offset = 0) {
+  const response = await api.get<MobilePaginatedEnvelope<MobileListSummary>>('/api/lists/popular', {
+    params: { sort, limit, offset },
+  })
+
+  return response.data
+}
+
 export async function getListById(listId: string) {
   const response = await api.get<MobileApiEnvelope<MobileListDetail>>(`/api/lists/${listId}`)
   return response.data.data
@@ -141,6 +152,8 @@ export async function createList(payload: {
   description?: string
   category?: 'MIXED' | 'ALBUMS' | 'SINGLES' | 'EPS' | 'MIXTAPES'
   isPublic?: boolean
+  isRanked?: boolean
+  tags?: string[]
 }) {
   const response = await api.post<MobileApiEnvelope<MobileListSummary>>('/api/lists', payload)
   return response.data.data
@@ -153,9 +166,16 @@ export async function updateList(
     description?: string
     category?: 'MIXED' | 'ALBUMS' | 'SINGLES' | 'EPS' | 'MIXTAPES'
     isPublic?: boolean
+    isRanked?: boolean
+    tags?: string[]
   },
 ) {
   const response = await api.put<MobileApiEnvelope<MobileListSummary>>(`/api/lists/${listId}`, payload)
+  return response.data.data
+}
+
+export async function cloneList(listId: string, payload?: { title?: string; isPublic?: boolean }) {
+  const response = await api.post<MobileApiEnvelope<MobileListSummary>>(`/api/lists/${listId}/clone`, payload || {})
   return response.data.data
 }
 
@@ -178,20 +198,61 @@ export async function addListComment(listId: string, payload: { content: string 
   return response.data.data
 }
 
+export async function deleteListComment(listId: string, commentId: string) {
+  await api.delete(`/api/lists/${listId}/comments/${commentId}`)
+}
+
 export async function addListItem(listId: string, payload: { releaseId: string; notes?: string; position?: number }) {
   const response = await api.post<MobileApiEnvelope<MobileListItem>>(`/api/lists/${listId}/items`, payload)
   return response.data.data
+}
+
+export async function updateListItem(listId: string, itemId: string, payload: { notes?: string }) {
+  const response = await api.put<MobileApiEnvelope<MobileListItem>>(`/api/lists/${listId}/items/${itemId}`, payload)
+  return response.data.data
+}
+
+export async function removeListItem(listId: string, itemId: string) {
+  await api.delete(`/api/lists/${listId}/items/${itemId}`)
+}
+
+export async function reorderListItems(listId: string, itemIds: string[]) {
+  await api.put(`/api/lists/${listId}/reorder`, { itemIds })
 }
 
 export async function createDiaryEntry(payload: {
   releaseId: string
   listenedAt: string
   notes?: string
+  rating?: number
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
+  isLiked?: boolean
   createReview?: boolean
   reviewContent?: string
 }) {
   const response = await api.post<MobileApiEnvelope<MobileDiaryEntry>>('/api/diary', payload)
   return response.data.data
+}
+
+export async function updateDiaryEntry(
+  entryId: string,
+  payload: {
+    listenedAt?: string
+    notes?: string | null
+    rating?: number | null
+    relisten?: boolean
+    containsSpoilers?: boolean
+    tags?: string[]
+  },
+) {
+  const response = await api.put<MobileApiEnvelope<MobileDiaryEntry>>(`/api/diary/${entryId}`, payload)
+  return response.data.data
+}
+
+export async function deleteDiaryEntry(entryId: string) {
+  await api.delete(`/api/diary/${entryId}`)
 }
 
 export async function getMyDiary(limit = 20, offset = 0, releaseId?: string) {
@@ -204,6 +265,20 @@ export async function getMyDiary(limit = 20, offset = 0, releaseId?: string) {
   })
 
   return response.data
+}
+
+export async function getUserDiaryByCursor(userId: string, limit = 20, cursor?: string) {
+  const response = await api.get<MobileApiEnvelope<{ items: MobileDiaryEntry[]; nextCursor: string | null }>>(
+    `/api/diary/${encodeURIComponent(userId)}`,
+    {
+      params: {
+        limit,
+        ...(cursor ? { cursor } : {}),
+      },
+    },
+  )
+
+  return response.data.data
 }
 
 export async function getUserWantToHear(userId: string, limit = 12, offset = 0) {
@@ -220,7 +295,25 @@ export async function getUserReleaseLikes(userId: string, limit = 12, offset = 0
   return response.data
 }
 
+export async function getUserListenedReleases(userId: string, limit = 18, offset = 0) {
+  const response = await api.get<MobilePaginatedEnvelope<MobileListenedReleaseItem>>(`/api/users/${userId}/releases`, {
+    params: { limit, offset },
+  })
+  return response.data
+}
+
+export async function checkUsernameAvailability(username: string) {
+  const response = await api.get<MobileApiEnvelope<MobileUsernameAvailabilityResult>>('/api/users/check-username', {
+    params: { username },
+  })
+  return response.data.data
+}
+
 export async function addReviewComment(reviewId: string, payload: { content: string }) {
   const response = await api.post<MobileApiEnvelope<MobileReviewComment>>(`/api/reviews/${reviewId}/comments`, payload)
   return response.data.data
+}
+
+export async function deleteReviewComment(reviewId: string, commentId: string) {
+  await api.delete(`/api/reviews/${reviewId}/comments/${commentId}`)
 }

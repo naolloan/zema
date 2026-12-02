@@ -7,7 +7,7 @@ export function ListCard({ list }: { list: MobileListSummary }) {
   const previews = list.previewReleases?.slice(0, 3) || []
 
   return (
-    <Link href={`/lists/${list.id}`} asChild>
+    <Link href={`/lists/${encodeURIComponent(list.slug || list.id)}`} asChild>
       <Pressable style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}>
         <View style={styles.previewRow}>
           {previews.length ? (
@@ -30,8 +30,19 @@ export function ListCard({ list }: { list: MobileListSummary }) {
         <View style={styles.body}>
           <Text style={styles.title}>{list.title}</Text>
           <Text style={styles.meta}>
+            {list.isRanked ? 'Ranked · ' : ''}
             {list.itemsCount} items · {list.likesCount || 0} likes
+            {list.commentsCount ? ` · ${list.commentsCount} comments` : ''}
           </Text>
+          {list.tags?.length ? (
+            <View style={styles.tagRow}>
+              {list.tags.slice(0, 3).map((tag) => (
+                <View key={tag} style={styles.tagChip}>
+                  <Text style={styles.tagText}>#{tag}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
           {list.description ? <Text style={styles.description} numberOfLines={2}>{list.description}</Text> : null}
         </View>
       </Pressable>
@@ -92,6 +103,25 @@ const styles = StyleSheet.create({
   meta: {
     color: colors.textSoft,
     fontSize: 12,
+    fontWeight: '600',
+  },
+  tagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  tagChip: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  tagText: {
+    color: colors.textMuted,
+    fontSize: 11,
     fontWeight: '600',
   },
   description: {

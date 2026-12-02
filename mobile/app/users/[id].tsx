@@ -110,6 +110,11 @@ export default function UserProfileScreen() {
               loading={followMutation.isPending}
             />
           ) : null}
+          <PrimaryButton
+            label="Stats & year"
+            onPress={() => router.push(`/stats/${encodeURIComponent(profile.username || profile.id)}` as any)}
+            variant="ghost"
+          />
         </View>
 
         <View style={styles.statsGrid}>

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { MobileReview } from '@/types'
 import { Avatar } from '@/components/avatar'
 import { TextField } from '@/components/text-field'
+import { formatRatingValue } from '@/lib/format'
 import { colors, radius, spacing } from '@/theme/tokens'
 
 export function ReviewCard({
@@ -23,10 +24,12 @@ export function ReviewCard({
 }) {
   const [showComments, setShowComments] = useState(review.comments.length > 0)
   const [commentDraft, setCommentDraft] = useState('')
+  const [revealSpoilers, setRevealSpoilers] = useState(false)
+  const isSpoilerHidden = Boolean(review.containsSpoilers && !revealSpoilers)
 
   return (
     <View style={styles.card}>
-      <Pressable onPress={() => router.push(`/users/${review.user.id}`)} style={({ pressed }) => [styles.header, pressed ? styles.headerPressed : null]}>
+      <Pressable onPress={() => router.push(`/users/${encodeURIComponent(review.user.username || review.user.id)}`)} style={({ pressed }) => [styles.header, pressed ? styles.headerPressed : null]}>
         <Avatar uri={review.user.avatarUrl} name={review.user.displayName || review.user.username} size={40} />
         <View style={styles.headerBody}>
           <Text style={styles.author}>{review.user.displayName || review.user.username}</Text>
@@ -36,7 +39,48 @@ export function ReviewCard({
         </View>
       </Pressable>
 
-      <Text style={styles.content}>{review.content}</Text>
+      {review.rating || review.relisten || review.reviewerLikedRelease ? (
+        <View style={styles.badgeRow}>
+          {review.rating ? (
+            <View style={styles.ratingBadge}>
+              <Text style={styles.ratingBadgeText}>★ {formatRatingValue(review.rating)}</Text>
+            </View>
+          ) : null}
+          {review.relisten ? (
+            <View style={styles.neutralBadge}>
+              <Text style={styles.neutralBadgeText}>Relisten</Text>
+            </View>
+          ) : null}
+          {review.reviewerLikedRelease ? (
+            <View style={styles.likedBadge}>
+              <Text style={styles.likedBadgeText}>Liked</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {isSpoilerHidden ? (
+        <Pressable onPress={() => setRevealSpoilers(true)} style={styles.spoilerGate}>
+          <Text style={styles.spoilerTitle}>Contains spoilers</Text>
+          <Text style={styles.spoilerHint}>Tap to reveal review</Text>
+        </Pressable>
+      ) : (
+        <Text style={styles.content}>{review.content}</Text>
+      )}
+
+      {review.tags?.length ? (
+        <View style={styles.tagRow}>
+          {review.tags.map((tag) => (
+            <Pressable
+              key={tag}
+              onPress={() => router.push(`/tag/${encodeURIComponent(tag)}` as any)}
+              style={styles.tagChip}
+            >
+              <Text style={styles.tagText}>#{tag}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       <View style={styles.footer}>
         <Text style={styles.footerMeta}>
@@ -64,7 +108,7 @@ export function ReviewCard({
             review.comments.map((comment) => (
               <Pressable
                 key={comment.id}
-                onPress={() => router.push(`/users/${comment.user.id}`)}
+                onPress={() => router.push(`/users/${encodeURIComponent(comment.user.username || comment.user.id)}`)}
                 style={({ pressed }) => [styles.commentCard, pressed ? styles.headerPressed : null]}
               >
                 <Avatar uri={comment.user.avatarUrl} name={comment.user.displayName || comment.user.username} size={28} />
@@ -111,6 +155,85 @@ export function ReviewCard({
 }
 
 const styles = StyleSheet.create({
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  ratingBadge: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(244,211,94,0.3)',
+    backgroundColor: 'rgba(244,211,94,0.1)',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  ratingBadgeText: {
+    color: colors.accent,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  neutralBadge: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(142,202,230,0.28)',
+    backgroundColor: 'rgba(142,202,230,0.1)',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  neutralBadgeText: {
+    color: colors.accentSoft,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  likedBadge: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255,123,84,0.28)',
+    backgroundColor: 'rgba(255,123,84,0.1)',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  likedBadgeText: {
+    color: colors.danger,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  spoilerGate: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255,123,84,0.32)',
+    backgroundColor: 'rgba(255,123,84,0.08)',
+    padding: spacing.md,
+    gap: 4,
+  },
+  spoilerTitle: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  spoilerHint: {
+    color: colors.textMuted,
+    fontSize: 12,
+  },
+  tagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  tagChip: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  tagText: {
+    color: colors.accentSoft,
+    fontSize: 11,
+    fontWeight: '600',
+  },
   card: {
     borderRadius: radius.md,
     borderWidth: 1,

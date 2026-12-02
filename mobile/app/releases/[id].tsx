@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View, Image, Pressable, Linking } from 'react-native'
@@ -9,10 +9,10 @@ import { MobileRatingPicker } from '@/components/mobile-rating-picker'
 import { ReviewCard } from '@/components/review-card'
 import { ScreenShell } from '@/components/screen-shell'
 import { TextField } from '@/components/text-field'
-import { addWantToHear, clearReleaseRating, createReview, getReleaseById, getReleaseReviews, likeRelease, rateRelease, removeWantToHear, toggleReviewLike, unlikeRelease } from '@/lib/music-api'
+import { addWantToHear, clearReleaseRating, createReview, getReleaseById, getReleaseReviews, likeRelease, markReleaseListened, rateRelease, removeWantToHear, toggleReviewLike, unlikeRelease, unmarkReleaseListened } from '@/lib/music-api'
 import { formatArtistCredits, formatRatingValue, formatReleaseType } from '@/lib/format'
 import { useAuthStore } from '@/store/auth-store'
-import { colors, spacing } from '@/theme/tokens'
+import { colors, radius, spacing } from '@/theme/tokens'
 import { addListItem, addReviewComment, createDiaryEntry, getMyLists } from '@/lib/auth-api'
 
 export default function ReleaseDetailScreen() {
@@ -25,7 +25,14 @@ export default function ReleaseDetailScreen() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [listenedDate, setListenedDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [diaryNotes, setDiaryNotes] = useState('')
+  const [logRelisten, setLogRelisten] = useState(false)
+  const [logContainsSpoilers, setLogContainsSpoilers] = useState(false)
+  const [logTagsText, setLogTagsText] = useState('')
+  const [logIsLiked, setLogIsLiked] = useState(false)
   const [reviewContent, setReviewContent] = useState('')
+  const [reviewRelisten, setReviewRelisten] = useState(false)
+  const [reviewContainsSpoilers, setReviewContainsSpoilers] = useState(false)
+  const [reviewTagsText, setReviewTagsText] = useState('')
   const [commentingReviewId, setCommentingReviewId] = useState<string | null>(null)
 
   const releaseQuery = useQuery({
@@ -33,6 +40,8 @@ export default function ReleaseDetailScreen() {
     queryFn: () => getReleaseById(releaseId),
     enabled: Boolean(releaseId),
   })
+
+  const resolvedReleaseId = releaseQuery.data?.id || releaseId
 
   const myListsQuery = useQuery({
     queryKey: ['mobile-my-lists', user?.id],
@@ -116,7 +125,7 @@ export default function ReleaseDetailScreen() {
   })
 
   const addToListMutation = useMutation({
-    mutationFn: (listId: string) => addListItem(listId, { releaseId }),
+    mutationFn: (listId: string) => addListItem(listId, { releaseId: resolvedReleaseId }),
     onSuccess: async () => {
       setActionError(null)
       setActionMessage('Release added to your list.')
@@ -129,17 +138,53 @@ export default function ReleaseDetailScreen() {
     },
   })
 
+  const listenMutation = useMutation({
+    mutationFn: async () => {
+      if (releaseQuery.data?.isListened) {
+        return unmarkReleaseListened(releaseId)
+      }
+      return markReleaseListened(releaseId)
+    },
+    onSuccess: async (result) => {
+      setActionError(null)
+      setActionMessage(result.isListened ? 'Marked as listened.' : 'Removed from listened.')
+      await queryClient.invalidateQueries({ queryKey: ['mobile-release-detail', releaseId] })
+    },
+    onError: (caught: any) => {
+      setActionMessage(null)
+      setActionError(caught?.response?.data?.error || 'Unable to update listened status.')
+    },
+  })
+
   const diaryMutation = useMutation({
-    mutationFn: () =>
-      createDiaryEntry({
-        releaseId,
+    mutationFn: () => {
+      const parsedTags = Array.from(
+        new Set(
+          logTagsText
+            .split(',')
+            .map((item) => item.trim().replace(/^#/, '').toLowerCase())
+            .filter(Boolean),
+        ),
+      ).slice(0, 12)
+
+      return createDiaryEntry({
+        releaseId: resolvedReleaseId,
         listenedAt: new Date(`${listenedDate}T12:00:00.000Z`).toISOString(),
         notes: diaryNotes.trim() || undefined,
-      }),
+        relisten: logRelisten,
+        containsSpoilers: logContainsSpoilers,
+        tags: parsedTags.length ? parsedTags : undefined,
+        isLiked: logIsLiked || undefined,
+      })
+    },
     onSuccess: async () => {
       setActionError(null)
       setActionMessage('Logged to your diary.')
       setDiaryNotes('')
+      setLogTagsText('')
+      setLogRelisten(false)
+      setLogContainsSpoilers(false)
+      setLogIsLiked(false)
       await queryClient.invalidateQueries({ queryKey: ['mobile-release-detail', releaseId] })
       await queryClient.invalidateQueries({ queryKey: ['mobile-my-diary'] })
     },
@@ -150,15 +195,31 @@ export default function ReleaseDetailScreen() {
   })
 
   const createReviewMutation = useMutation({
-    mutationFn: () =>
-      createReview({
-        releaseId,
+    mutationFn: () => {
+      const parsedTags = Array.from(
+        new Set(
+          reviewTagsText
+            .split(',')
+            .map((item) => item.trim().replace(/^#/, '').toLowerCase())
+            .filter(Boolean),
+        ),
+      ).slice(0, 12)
+
+      return createReview({
+        releaseId: resolvedReleaseId,
         content: reviewContent.trim(),
-      }),
+        relisten: reviewRelisten,
+        containsSpoilers: reviewContainsSpoilers,
+        tags: parsedTags.length ? parsedTags : undefined,
+      })
+    },
     onSuccess: async () => {
       setActionError(null)
       setActionMessage('Review posted.')
       setReviewContent('')
+      setReviewTagsText('')
+      setReviewRelisten(false)
+      setReviewContainsSpoilers(false)
       await queryClient.invalidateQueries({ queryKey: ['mobile-release-reviews', releaseId] })
       await queryClient.invalidateQueries({ queryKey: ['mobile-release-detail', releaseId] })
     },
@@ -235,7 +296,23 @@ export default function ReleaseDetailScreen() {
             </AppHeading>
             <Text style={styles.releaseMeta}>
               {release.releaseDate ? new Date(release.releaseDate).getFullYear() : 'Unknown year'} · {release.counts?.reviews || 0} reviews · {release.counts?.logs || 0} logs
+              {release.counts?.listeners ? ` · ${release.counts.listeners} listeners` : ''}
             </Text>
+            {release.artist ? (
+              <ActionPill
+                label={`Artist: ${release.artist.name}`}
+                onPress={() => router.push(`/artists/${encodeURIComponent(release.artist.slug || release.artist.id)}` as any)}
+              />
+            ) : null}
+            {release.genres?.length ? (
+              <View style={styles.chipWrap}>
+                {release.genres.slice(0, 6).map((genre) => (
+                  <View key={genre} style={styles.genreChip}>
+                    <Text style={styles.genreChipText}>{genre}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
         </View>
 
@@ -260,6 +337,16 @@ export default function ReleaseDetailScreen() {
           {!token ? <Text style={styles.helperText}>Sign in on mobile to like, save, and add this release to your lists.</Text> : null}
 
           <View style={styles.actionButtons}>
+            <ActionPill
+              label={release.isListened ? 'Listened ✓' : 'Mark listened'}
+              active={Boolean(release.isListened)}
+              disabled={!token || listenMutation.isPending}
+              onPress={() => {
+                setActionMessage(null)
+                setActionError(null)
+                listenMutation.mutate()
+              }}
+            />
             <ActionPill
               label={release.isLiked ? 'Liked' : 'Like release'}
               active={Boolean(release.isLiked)}
@@ -343,6 +430,29 @@ export default function ReleaseDetailScreen() {
                 multiline
                 hint="Optional thoughts for this listen."
               />
+              <TextField
+                label="Tags (comma-separated)"
+                value={logTagsText}
+                onChangeText={setLogTagsText}
+                placeholder="late-night, headphones, vinyl"
+              />
+              <View style={styles.actionButtons}>
+                <ActionPill
+                  label={logRelisten ? 'Relisten ✓' : 'Relisten'}
+                  active={logRelisten}
+                  onPress={() => setLogRelisten((current) => !current)}
+                />
+                <ActionPill
+                  label={logIsLiked ? 'Liked ✓' : 'Like'}
+                  active={logIsLiked}
+                  onPress={() => setLogIsLiked((current) => !current)}
+                />
+                <ActionPill
+                  label={logContainsSpoilers ? 'Spoilers ✓' : 'Spoilers'}
+                  active={logContainsSpoilers}
+                  onPress={() => setLogContainsSpoilers((current) => !current)}
+                />
+              </View>
               <ActionPill
                 label={diaryMutation.isPending ? 'Logging…' : 'Log this release'}
                 disabled={!token || diaryMutation.isPending || !/^\d{4}-\d{2}-\d{2}$/.test(listenedDate)}
@@ -405,6 +515,24 @@ export default function ReleaseDetailScreen() {
                 multiline
                 hint="Write whatever you want. Short or long is fine."
               />
+              <TextField
+                label="Tags (comma-separated)"
+                value={reviewTagsText}
+                onChangeText={setReviewTagsText}
+                placeholder="favorite-track, headphones, winter"
+              />
+              <View style={styles.actionButtons}>
+                <ActionPill
+                  label={reviewRelisten ? 'Relisten ✓' : 'Relisten'}
+                  active={reviewRelisten}
+                  onPress={() => setReviewRelisten((current) => !current)}
+                />
+                <ActionPill
+                  label={reviewContainsSpoilers ? 'Spoilers ✓' : 'Spoilers'}
+                  active={reviewContainsSpoilers}
+                  onPress={() => setReviewContainsSpoilers((current) => !current)}
+                />
+              </View>
               <ActionPill
                 label={createReviewMutation.isPending ? 'Posting…' : 'Post review'}
                 disabled={createReviewMutation.isPending || reviewContent.trim().length === 0}
@@ -451,6 +579,24 @@ export default function ReleaseDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  genreChip: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  genreChipText: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
   content: {
     padding: spacing.lg,
     gap: spacing.lg,

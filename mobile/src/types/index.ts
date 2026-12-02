@@ -65,9 +65,11 @@ export interface PasswordResetRequestResult {
 
 export interface MobileArtistSummary {
   id: string
+  slug?: string | null
   name: string
   type: 'INDIVIDUAL' | 'GROUP'
   disambiguation?: string | null
+  bio?: string | null
   spotifyId?: string | null
   spotifyUrl?: string | null
 }
@@ -86,6 +88,7 @@ export interface MobileReleaseCounts {
   logs: number
   likes: number
   lists: number
+  listeners?: number
 }
 
 export interface MobileReleaseRanking {
@@ -109,10 +112,12 @@ export interface MobileUserRatingSummary {
 
 export interface MobileReleaseSummary {
   id: string
+  slug?: string | null
   title: string
   type: 'ALBUM' | 'EP' | 'SINGLE' | 'MIXTAPE'
   releaseDate: string | null
   disambiguation: string | null
+  genres?: string[]
   artworkUrl: string | null
   musicBrainzId: string | null
   spotifyId?: string | null
@@ -128,6 +133,7 @@ export interface MobileReleaseSummary {
   isLiked?: boolean
   isWantToHear?: boolean
   isLogged?: boolean
+  isListened?: boolean
 }
 
 export interface MobileTrack {
@@ -164,14 +170,20 @@ export interface MobileFavoriteArtist {
 
 export interface MobileListSummary {
   id: string
+  slug?: string | null
   title: string
   description: string | null
   category: ListCategory
   isPublic: boolean
+  isRanked?: boolean
+  tags?: string[]
+  clonedFromId?: string | null
+  viewerListenedIds?: string[]
   createdAt: string
   updatedAt: string
   itemsCount: number
   likesCount?: number
+  commentsCount?: number
   isLiked?: boolean
   user?: MobileUser
   previewReleases?: MobileReleaseSummary[]
@@ -181,7 +193,12 @@ export interface MobileDiaryEntry {
   id: string
   listenedAt: string
   notes: string | null
+  rating?: number | null
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
   createdAt?: string
+  user?: MobileUser
   release: MobileReleaseSummary
   review?: MobileReview | null
 }
@@ -197,6 +214,11 @@ export interface MobileReviewComment {
 export interface MobileReview {
   id: string
   content: string
+  rating?: number | null
+  relisten?: boolean
+  containsSpoilers?: boolean
+  tags?: string[]
+  reviewerLikedRelease?: boolean
   createdAt: string
   updatedAt: string
   user: MobileUser
@@ -205,6 +227,7 @@ export interface MobileReview {
   isLiked?: boolean
   diaryEntryId?: string | null
   comments: MobileReviewComment[]
+  commentsCount?: number
 }
 
 export interface MobileListItem {
@@ -279,11 +302,18 @@ export interface MobileProfile extends MobileUser {
     reviews: number
     ratings: number
     diaryEntries: number
+    thisYearDiaryEntries?: number
+    listened?: number
     lists: number
     wantToHear: number
     followers?: number
     following?: number
   }
+  ratingHistogram?: Array<{
+    value: number
+    count: number
+  }>
+  averageRating?: number
   favoriteAlbums: MobileFavoriteRelease[]
   favoriteSongs: MobileFavoriteRelease[]
   favoriteArtists: MobileFavoriteArtist[]
@@ -303,4 +333,113 @@ export interface MobileFollowState {
 export interface MobileNavItem {
   label: string
   href: string
+}
+
+export type MobileReleaseCatalogSort =
+  | 'popular'
+  | 'popular-week'
+  | 'popular-month'
+  | 'popular-year'
+  | 'recent'
+  | 'recent-earliest'
+  | 'rating'
+  | 'rating-lowest'
+  | 'name'
+
+export interface MobileReleaseCatalogFilters {
+  q?: string
+  genre?: string
+  decade?: number
+  yearFrom?: number
+  yearTo?: number
+  ratingMin?: number
+  ratingMax?: number
+  sort?: MobileReleaseCatalogSort
+  type?: 'ALBUM' | 'EP' | 'SINGLE' | 'MIXTAPE'
+  limit?: number
+  offset?: number
+}
+
+export interface MobileArtistDetail extends MobileArtistSummary {
+  releases: MobileReleaseSummary[]
+  releaseCount?: number
+}
+
+export type MobileListDiscoverySort = 'popular' | 'recent' | 'network'
+
+export interface MobileListenedReleaseItem {
+  id: string
+  createdAt: string
+  release: MobileReleaseSummary
+}
+
+export interface MobileUsernameAvailabilityResult {
+  username: string
+  available: boolean
+  reason?: string
+}
+
+export interface MobilePopularTagItem {
+  tag: string
+  count: number
+}
+
+export interface MobileTagFeedData {
+  tag: string
+  scopedUser: MobileUser | null
+  counts: {
+    releases: number
+    reviews: number
+    diaryEntries: number
+    lists: number
+  }
+  releases: MobileReleaseSummary[]
+  reviews: MobileReview[]
+  diaryEntries: MobileDiaryEntry[]
+  lists: MobileListSummary[]
+}
+
+export interface MobileUserStatsData {
+  user: MobileUser
+  selectedYear: number | null
+  availableYears: number[]
+  monthlyYear: number
+  totals: {
+    listenedReleases: number
+    diaryLogs: number
+    reviews: number
+    ratings: number
+    likedReleases: number
+    lists: number
+    relistens: number
+    averageRating: number
+  }
+  ratingHistogram: Array<{
+    value: number
+    count: number
+  }>
+  monthlyLogs: Array<{
+    month: string
+    count: number
+  }>
+  decades: Array<{
+    decade: string
+    count: number
+  }>
+  topGenres: Array<{
+    genre: string
+    count: number
+    averageRating: number | null
+  }>
+  topArtists: Array<{
+    artist: MobileArtistSummary
+    releaseCount: number
+    logCount: number
+    averageRating: number | null
+  }>
+  topTags: Array<{
+    tag: string
+    count: number
+  }>
+  highestRated: MobileReleaseSummary[]
 }

@@ -15,7 +15,7 @@ export function MobileRatingPicker({
   disabled?: boolean
 }) {
   const displayedRating = value ?? 0
-  const fillWidth = `${(displayedRating / 5) * 100}%`
+  const fillWidth = `${(displayedRating / 5) * 100}%` as `${number}%`
 
   return (
     <View style={styles.wrapper}>

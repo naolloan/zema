@@ -6,7 +6,7 @@ import { colors, radius, spacing } from '@/theme/tokens'
 
 export function ReleaseCard({ release }: { release: MobileReleaseSummary }) {
   return (
-    <Link href={`/releases/${release.id}`} asChild>
+    <Link href={`/releases/${encodeURIComponent(release.slug || release.id)}`} asChild>
       <Pressable style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}>
         {release.artworkUrl ? (
           <Image source={{ uri: release.artworkUrl }} style={styles.artwork} />

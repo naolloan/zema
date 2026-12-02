@@ -1,5 +1,5 @@
 import { router } from 'expo-router'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { AppHeading } from '@/components/app-heading'
@@ -9,10 +9,11 @@ import { NotificationCard } from '@/components/notification-card'
 import { PrimaryButton } from '@/components/primary-button'
 import { ReleaseCard } from '@/components/release-card'
 import { ScreenShell } from '@/components/screen-shell'
-import { getMyDiary, getMyNotificationsPage, markMyNotificationsRead, markMyNotificationsUnread, markNotificationReadState } from '@/lib/auth-api'
+import { deleteDiaryEntry, getMyDiary, getMyNotificationsPage, markMyNotificationsRead, markMyNotificationsUnread, markNotificationReadState } from '@/lib/auth-api'
+import { formatRatingValue } from '@/lib/format'
 import { mapWebTargetToMobilePath } from '@/lib/navigation'
 import { useAuthStore } from '@/store/auth-store'
-import { colors, spacing } from '@/theme/tokens'
+import { colors, radius, spacing } from '@/theme/tokens'
 
 export default function ActivityScreen() {
   const token = useAuthStore((state) => state.token)
@@ -43,6 +44,14 @@ export default function ActivityScreen() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['mobile-my-notifications'] })
+    },
+  })
+
+  const deleteDiaryMutation = useMutation({
+    mutationFn: (entryId: string) => deleteDiaryEntry(entryId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['mobile-my-diary'] })
+      await queryClient.invalidateQueries({ queryKey: ['mobile-my-profile-full'] })
     },
   })
 
@@ -81,10 +90,34 @@ export default function ActivityScreen() {
                     diaryQuery.data.data.map((entry) => (
                       <View key={entry.id} style={styles.entryCard}>
                         <ReleaseCard release={entry.release} />
-                        <Text style={styles.entryMeta}>
-                          Logged {new Date(entry.listenedAt).toLocaleDateString()}
-                          {entry.notes ? ` · ${entry.notes}` : ''}
-                        </Text>
+                        <View style={styles.entryMetaRow}>
+                          <Text style={styles.entryMeta}>
+                            Logged {new Date(entry.listenedAt).toLocaleDateString()}
+                            {entry.rating ? ` · ★ ${formatRatingValue(entry.rating)}` : ''}
+                            {entry.relisten ? ' · Relisten' : ''}
+                            {entry.notes ? ` · ${entry.notes}` : ''}
+                          </Text>
+                          <Pressable
+                            disabled={deleteDiaryMutation.isPending}
+                            onPress={() => deleteDiaryMutation.mutate(entry.id)}
+                            style={styles.deleteEntryBtn}
+                          >
+                            <Text style={styles.deleteEntryText}>Delete</Text>
+                          </Pressable>
+                        </View>
+                        {entry.tags?.length ? (
+                          <View style={styles.tagRow}>
+                            {entry.tags.map((tag) => (
+                              <Pressable
+                                key={tag}
+                                onPress={() => router.push(`/tag/${encodeURIComponent(tag)}` as any)}
+                                style={styles.tagChip}
+                              >
+                                <Text style={styles.tagText}>#{tag}</Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        ) : null}
                       </View>
                     ))
                   ) : (
@@ -129,7 +162,7 @@ export default function ActivityScreen() {
                             singleStateMutation.mutate({ notificationId: notification.id, state: 'read' })
                           }
 
-                          router.push(target)
+                          router.push(target as any)
                         }}
                       />
                     ))
@@ -159,6 +192,42 @@ export default function ActivityScreen() {
 }
 
 const styles = StyleSheet.create({
+  entryMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  deleteEntryBtn: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255,123,84,0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  deleteEntryText: {
+    color: colors.danger,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  tagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  tagChip: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  tagText: {
+    color: colors.accentSoft,
+    fontSize: 11,
+    fontWeight: '600',
+  },
   content: {
     padding: spacing.lg,
     gap: spacing.lg,
