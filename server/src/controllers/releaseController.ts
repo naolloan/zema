@@ -21,7 +21,13 @@ import {
   serializeUserSummary,
 } from '../utils/serializers';
 import { parseRatingValue } from '../utils/domain';
-import { allocateUniqueSlug, buildReleaseSlugBase, resolveRelease, slugifyText } from '../utils/slugs';
+import { resolveRelease } from '../utils/slugs';
+import {
+  findOrCreateCanonicalArtist,
+  findOrCreateCanonicalReleaseFromSpotify,
+  parseCatalogDate,
+  safeAttachReleaseMusicBrainzId,
+} from '../services/catalogSyncService';
 
 class ReleaseController {
   constructor() {
@@ -1383,55 +1389,12 @@ class ReleaseController {
   }
 
   private async findOrCreateReleaseFromSpotify(album: any) {
-    const existing = await prisma.release.findFirst({
-      where: { spotifyId: album.id },
+    return findOrCreateCanonicalReleaseFromSpotify(album, {
       include: releaseSummaryInclude,
-    });
-
-    if (existing) {
-      return existing;
-    }
-
-    const credits = album.artists || [];
-    if (credits.length === 0) {
-      return null;
-    }
-
-    const artists = [];
-    for (const credit of credits) {
-      artists.push(await this.findOrCreateSpotifyArtist(credit));
-    }
-
-    const parsedReleaseDate = this.parseDate(album.release_date);
-    const releaseSlug = await allocateUniqueSlug(
-      buildReleaseSlugBase(album.name, parsedReleaseDate),
-      async (candidate) => Boolean(await prisma.release.findFirst({ where: { slug: candidate }, select: { id: true } })),
-    );
-
-    const release = await prisma.release.create({
-      data: {
-        slug: releaseSlug,
-        spotifyId: album.id,
-        title: album.name,
-        type: this.mapSpotifyReleaseType(album.album_type, album.name),
-        releaseDate: parsedReleaseDate,
-        artworkUrl: album.images?.[0]?.url || null,
-        artistId: artists[0].id,
-        artistCredits: {
-          create: artists.map((artist: any, index: number) => ({
-            artistId: artist.id,
-            role: index === 0 ? 'MAIN_ARTIST' : 'FEATURED_ARTIST',
-            joinPhrase: null,
-            position: index + 1,
-          })),
-        },
+      onCreated: async (release) => {
+        await this.syncSpotifyReleaseTracks(release.id, album.id);
       },
-      include: releaseSummaryInclude,
     });
-
-    await this.syncSpotifyReleaseTracks(release.id, album.id);
-
-    return release;
   }
 
   private async ensureMusicBrainzIdentity(release: any) {
@@ -1454,15 +1417,16 @@ class ReleaseController {
     });
     const best = exact || matches[0];
 
-    return prisma.release.update({
-      where: { id: release.id },
-      data: {
+    const updated = await safeAttachReleaseMusicBrainzId(
+      release.id,
+      {
         musicBrainzId: best.id,
         disambiguation: release.disambiguation || best.disambiguation || null,
         releaseDate: release.releaseDate || musicBrainzService.parseReleaseDate(best.date),
       },
-      include: releaseDetailInclude,
-    });
+      releaseDetailInclude,
+    );
+    return updated || release;
   }
 
   private async hydrateSpotifyReleaseMetadata(release: any) {
@@ -1593,49 +1557,12 @@ class ReleaseController {
     }
   }
 
-  private mapSpotifyReleaseType(albumType: string | null | undefined, title: string) {
-    const normalizedTitle = (title || '').toLowerCase();
-    if (normalizedTitle.includes('mixtape')) {
-      return 'MIXTAPE' as const;
-    }
-
-    if ((albumType || '').toLowerCase() === 'single') {
-      return 'SINGLE' as const;
-    }
-
-    return 'ALBUM' as const;
-  }
-
   private parseDate(value: string | null | undefined) {
-    if (!value) return null;
-    if (/^\d{4}$/.test(value)) {
-      return new Date(`${value}-01-01T00:00:00.000Z`);
-    }
-    if (/^\d{4}-\d{2}$/.test(value)) {
-      return new Date(`${value}-01T00:00:00.000Z`);
-    }
-
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
+    return parseCatalogDate(value);
   }
 
   private async findOrCreateSpotifyArtist(spotifyArtist: { id: string; name: string }) {
-    let artist = await prisma.artist.findFirst({ where: { spotifyId: spotifyArtist.id } });
-    if (!artist) {
-      const slug = await allocateUniqueSlug(
-        slugifyText(spotifyArtist.name, 'artist'),
-        async (candidate) => Boolean(await prisma.artist.findFirst({ where: { slug: candidate }, select: { id: true } })),
-      );
-      artist = await prisma.artist.create({
-        data: {
-          slug,
-          spotifyId: spotifyArtist.id,
-          name: spotifyArtist.name,
-          type: 'INDIVIDUAL',
-        },
-      });
-    }
-    return artist;
+    return findOrCreateCanonicalArtist({ name: spotifyArtist.name, spotifyId: spotifyArtist.id });
   }
 }
 

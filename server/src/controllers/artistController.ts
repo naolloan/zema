@@ -6,6 +6,11 @@ import { createError } from '../middleware/errorHandler';
 import { prisma } from '../prisma';
 import { releaseDetailInclude, serializeReleaseDetail } from '../utils/serializers';
 import { allocateUniqueSlug, resolveArtist, slugifyText } from '../utils/slugs';
+import {
+  findOrCreateCanonicalArtist,
+  findOrCreateCanonicalReleaseFromSpotify,
+  safeAttachArtistExternalId,
+} from '../services/catalogSyncService';
 
 class ArtistController {
   searchArtists = async (req: Request, res: Response, next: NextFunction) => {
@@ -266,10 +271,8 @@ class ArtistController {
     );
     const best = exact || spotifyMatches[0];
 
-    return prisma.artist.update({
-      where: { id: artist.id },
-      data: { spotifyId: best.id },
-    });
+    const updated = await safeAttachArtistExternalId(artist.id, 'spotifyId', best.id);
+    return updated || artist;
   }
 
   private async ensureMusicBrainzIdentity(artist: any) {
@@ -287,10 +290,8 @@ class ArtistController {
     );
     const best = exact || matches[0];
 
-    return prisma.artist.update({
-      where: { id: artist.id },
-      data: { musicBrainzId: best.id },
-    });
+    const updated = await safeAttachArtistExternalId(artist.id, 'musicBrainzId', best.id);
+    return updated || artist;
   }
 
   private artistReleaseWhere(artistId: string, requireExternalId = false) {
@@ -326,19 +327,12 @@ class ArtistController {
       return null;
     }
 
-    let artist = await prisma.artist.findFirst({ where: { musicBrainzId: mbArtist.id } });
-    if (!artist) {
-      artist = await prisma.artist.create({
-        data: {
-          musicBrainzId: mbArtist.id,
-          name: mbArtist.name || 'Unknown Artist',
-          type: musicBrainzService.mapArtistType(mbArtist.type),
-          disambiguation: mbArtist.disambiguation || null,
-        },
-      });
-    }
-
-    return artist;
+    return findOrCreateCanonicalArtist({
+      name: mbArtist.name || 'Unknown Artist',
+      musicBrainzId: mbArtist.id,
+      type: musicBrainzService.mapArtistType(mbArtist.type),
+      disambiguation: mbArtist.disambiguation || null,
+    });
   }
 
   private async syncMusicBrainzArtistCatalog(localArtistId: string, musicBrainzArtistId: string) {
@@ -358,32 +352,39 @@ class ArtistController {
       }
 
       const primaryArtistId = creditedArtists[0]?.id || localArtistId;
-      const release = await prisma.release.upsert({
-        where: { musicBrainzId: mbRelease.id },
-        update: {
-          title: mbRelease.title,
-          type: musicBrainzService.mapReleaseType(
-            mbRelease['release-group']?.['primary-type'],
-            mbRelease['release-group']?.['secondary-types'] || []
-          ),
-          releaseDate: musicBrainzService.parseReleaseDate(mbRelease.date),
-          disambiguation: mbRelease.disambiguation || null,
-          artworkUrl: musicBrainzService.getCoverArtUrl(mbRelease.id),
-          artistId: primaryArtistId,
-        },
-        create: {
-          musicBrainzId: mbRelease.id,
-          title: mbRelease.title,
-          type: musicBrainzService.mapReleaseType(
-            mbRelease['release-group']?.['primary-type'],
-            mbRelease['release-group']?.['secondary-types'] || []
-          ),
-          releaseDate: musicBrainzService.parseReleaseDate(mbRelease.date),
-          disambiguation: mbRelease.disambiguation || null,
-          artworkUrl: musicBrainzService.getCoverArtUrl(mbRelease.id),
-          artistId: primaryArtistId,
-        },
-      });
+      const releaseType = musicBrainzService.mapReleaseType(
+        mbRelease['release-group']?.['primary-type'],
+        mbRelease['release-group']?.['secondary-types'] || []
+      );
+      const releaseDate = musicBrainzService.parseReleaseDate(mbRelease.date);
+      const existingByMb = await prisma.release.findUnique({ where: { musicBrainzId: mbRelease.id } });
+      const release = existingByMb
+        ? await prisma.release.update({
+            where: { id: existingByMb.id },
+            data: {
+              title: mbRelease.title,
+              type: releaseType,
+              releaseDate,
+              disambiguation: mbRelease.disambiguation || null,
+              artworkUrl: musicBrainzService.getCoverArtUrl(mbRelease.id),
+              artistId: primaryArtistId,
+            },
+          })
+        : await prisma.release.create({
+            data: {
+              slug: await allocateUniqueSlug(
+                `${slugifyText(mbRelease.title, 'release')}${releaseDate ? `-${releaseDate.getUTCFullYear()}` : ''}`,
+                async (candidate) => Boolean(await prisma.release.findFirst({ where: { slug: candidate }, select: { id: true } })),
+              ),
+              musicBrainzId: mbRelease.id,
+              title: mbRelease.title,
+              type: releaseType,
+              releaseDate,
+              disambiguation: mbRelease.disambiguation || null,
+              artworkUrl: musicBrainzService.getCoverArtUrl(mbRelease.id),
+              artistId: primaryArtistId,
+            },
+          });
 
       if (creditedArtists.length > 0) {
         await prisma.artistCredit.deleteMany({ where: { releaseId: release.id } });
@@ -400,62 +401,11 @@ class ArtistController {
     }
   }
 
-  private async syncSpotifyArtistCatalog(localArtistId: string, spotifyArtistId: string) {
+  private async syncSpotifyArtistCatalog(_localArtistId: string, spotifyArtistId: string) {
     const albums = await spotifyService.getArtistAlbums(spotifyArtistId, 50);
 
     for (const album of albums) {
-      const credits = album.artists || [];
-      const creditedArtists = [] as Array<{ id: string }>;
-
-      for (const credit of credits) {
-        const existing = await prisma.artist.findFirst({ where: { spotifyId: credit.id } });
-        if (existing) {
-          creditedArtists.push({ id: existing.id });
-          continue;
-        }
-
-        const created = await prisma.artist.create({
-          data: {
-            spotifyId: credit.id,
-            name: credit.name,
-            type: 'INDIVIDUAL',
-          },
-        });
-        creditedArtists.push({ id: created.id });
-      }
-
-      const primaryArtistId = creditedArtists[0]?.id || localArtistId;
-      const release = await prisma.release.upsert({
-        where: { spotifyId: album.id },
-        update: {
-          title: album.name,
-          type: this.mapSpotifyReleaseType(album.album_type, album.name),
-          releaseDate: this.parseSpotifyDate(album.release_date),
-          artworkUrl: album.images?.[0]?.url || null,
-          artistId: primaryArtistId,
-        },
-        create: {
-          spotifyId: album.id,
-          title: album.name,
-          type: this.mapSpotifyReleaseType(album.album_type, album.name),
-          releaseDate: this.parseSpotifyDate(album.release_date),
-          artworkUrl: album.images?.[0]?.url || null,
-          artistId: primaryArtistId,
-        },
-      });
-
-      if (creditedArtists.length > 0) {
-        await prisma.artistCredit.deleteMany({ where: { releaseId: release.id } });
-        await prisma.artistCredit.createMany({
-          data: creditedArtists.map((artist, index) => ({
-            artistId: artist.id,
-            releaseId: release.id,
-            role: index === 0 ? 'MAIN_ARTIST' : 'FEATURED_ARTIST',
-            joinPhrase: null,
-            position: index + 1,
-          })),
-        });
-      }
+      await findOrCreateCanonicalReleaseFromSpotify(album);
     }
   }
 
@@ -511,32 +461,6 @@ class ArtistController {
       where: { id: artist.id },
       data: nextData,
     });
-  }
-
-  private mapSpotifyReleaseType(albumType: string | null | undefined, title: string) {
-    const normalizedTitle = (title || '').toLowerCase();
-    if (normalizedTitle.includes('mixtape')) {
-      return 'MIXTAPE' as const;
-    }
-
-    if ((albumType || '').toLowerCase() === 'single') {
-      return 'SINGLE' as const;
-    }
-
-    return 'ALBUM' as const;
-  }
-
-  private parseSpotifyDate(value: string | null | undefined) {
-    if (!value) return null;
-    if (/^\d{4}$/.test(value)) {
-      return new Date(`${value}-01-01T00:00:00.000Z`);
-    }
-    if (/^\d{4}-\d{2}$/.test(value)) {
-      return new Date(`${value}-01T00:00:00.000Z`);
-    }
-
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
 
   private async attachReleaseRatings(releases: any[]) {

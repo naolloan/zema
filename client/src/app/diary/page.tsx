@@ -21,7 +21,7 @@ import { ArtistCreditLine } from '@/components/music/artist-credit-line'
 import { CoverArt } from '@/components/music/cover-art'
 import { LetterboxdStars } from '@/components/music/letterboxd-stars'
 import { deleteDiaryEntry, getUserDiaryByCursor, updateDiaryEntry } from '@/lib/auth-api'
-import { releaseHref } from '@/lib/routes'
+import { releaseHref, tagHref } from '@/lib/routes'
 import type { DiaryEntry, DiaryMonthGroup } from '@/types'
 import { useAuthStore } from '@/store/auth-store'
 
@@ -395,12 +395,13 @@ export default function DiaryPage() {
                                 {entry.tags && entry.tags.length > 0 ? (
                                   <div className="mt-1 flex flex-wrap gap-1">
                                     {entry.tags.slice(0, 4).map((tag) => (
-                                      <span
+                                      <Link
                                         key={tag}
-                                        className="rounded-[2px] bg-[#2c3440] px-1.5 py-0.5 text-[10px] text-[#99aabb]"
+                                        href={tagHref(tag, user?.username)}
+                                        className="rounded-[2px] bg-[#2c3440] px-1.5 py-0.5 text-[10px] text-[#99aabb] transition hover:bg-[#3b4758] hover:text-white"
                                       >
-                                        {tag}
-                                      </span>
+                                        #{tag}
+                                      </Link>
                                     ))}
                                   </div>
                                 ) : null}

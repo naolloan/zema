@@ -24,6 +24,8 @@ import {
 import { getRankedLists } from '../services/listRankingService';
 import { invalidateCachesForMutation } from '../services/publicDataCache';
 import { buildReleaseSlugBase, isReservedUsername, slugifyText } from '../utils/slugs';
+import { tagController } from '../controllers/tagController';
+import { isSameCanonicalReleaseCandidate } from '../services/catalogSyncService';
 
 type MockResponse = {
   statusCode: number;
@@ -2092,4 +2094,180 @@ test('getReviewLikes resolves canonical release slug for by-user-release lookups
     capturedWhere.release.OR.some((clause: any) => clause.slug === 'blonde-2016'),
     true,
   );
+});
+
+test('isSameCanonicalReleaseCandidate detects duplicate editions while preserving Various Artists and distinct years', () => {
+  assert.equal(
+    isSameCanonicalReleaseCandidate(
+      { title: 'Ctrl', artistName: 'SZA', type: 'ALBUM', releaseDate: '2017-06-09' },
+      { title: ' CTRL ', artistName: 'sza', type: 'ALBUM', releaseDate: new Date('2017-06-09T00:00:00Z') },
+    ),
+    true,
+  );
+
+  assert.equal(
+    isSameCanonicalReleaseCandidate(
+      { title: 'Indie', artistName: 'Various Artists', type: 'ALBUM', releaseDate: '2020-01-01' },
+      { title: 'Indie', artistName: 'Various Artists', type: 'ALBUM', releaseDate: '2020-01-01' },
+    ),
+    false,
+  );
+
+  assert.equal(
+    isSameCanonicalReleaseCandidate(
+      { title: 'Greatest Hits', artistName: '2Pac', type: 'ALBUM', releaseDate: '1998-11-24' },
+      { title: 'Greatest Hits', artistName: '2Pac', type: 'ALBUM', releaseDate: '2007-01-01' },
+    ),
+    false,
+  );
+});
+
+test('tagController.getTagFeed returns normalized tag items across reviews, diary logs, and lists', async () => {
+  const prismaMock = prisma as any;
+  const baseRelease = createReleaseFixture({ id: 'rel-tag-1', slug: 'blonde-2016', title: 'Blonde' });
+  prismaMock.user = {
+    findFirst: async () => ({ id: 'u-tag', username: 'naolfeyisa', displayName: 'Naol', avatarUrl: null, createdAt: new Date() }),
+  };
+  prismaMock.review = {
+    findMany: async () => [
+      {
+        id: 'rev-tag-1',
+        content: 'Late night classic',
+        ratingValue: 5,
+        relisten: false,
+        containsSpoilers: false,
+        tags: ['late night'],
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        updatedAt: new Date('2026-09-01T00:00:00Z'),
+        userId: 'u-tag',
+        releaseId: 'rel-tag-1',
+        diaryEntryId: null,
+        user: { id: 'u-tag', username: 'naolfeyisa', displayName: 'Naol', avatarUrl: null },
+        release: baseRelease,
+        comments: [],
+        _count: { likes: 0 },
+      },
+    ],
+    count: async () => 1,
+  };
+  prismaMock.diaryEntry = {
+    findMany: async () => [],
+    count: async () => 0,
+  };
+  prismaMock.list = {
+    findMany: async () => [],
+    count: async () => 0,
+  };
+  prismaMock.rating = {
+    findMany: async () => [{ id: 'rat-tag-1', userId: 'u-tag', releaseId: 'rel-tag-1', value: 5 }],
+  };
+  prismaMock.reviewLike = { findMany: async () => [] };
+  prismaMock.listLike = { findMany: async () => [] };
+
+  const req: any = { params: { tag: '%20%23Late%20Night%20' }, query: { username: 'naolfeyisa' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await tagController.getTagFeed(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.tag, 'late night');
+  assert.equal(res.body.data.scopedUser.username, 'naolfeyisa');
+  assert.equal(res.body.data.counts.reviews, 1);
+  assert.equal(res.body.data.releases[0].slug, 'blonde-2016');
+});
+
+test('userController.getUserStats aggregates totals, rating histogram, monthly logs, genres, artists, and tags', async () => {
+  const prismaMock = prisma as any;
+  const rel1 = createReleaseFixture({
+    id: 'rel-s1',
+    slug: 'blonde-2016',
+    title: 'Blonde',
+    genres: ['R&B', 'Soul'],
+    releaseDate: new Date('2016-08-20T00:00:00Z'),
+  });
+  prismaMock.user = {
+    findFirst: async () => ({ id: 'u-stats', username: 'naolfeyisa' }),
+    findUnique: async () => ({ id: 'u-stats', username: 'naolfeyisa', displayName: 'Naol', avatarUrl: null, createdAt: new Date() }),
+  };
+  prismaMock.diaryEntry = {
+    findMany: async () => [
+      {
+        id: 'd-1',
+        listenedAt: new Date('2026-03-10T00:00:00Z'),
+        relisten: true,
+        ratingValue: 5,
+        tags: ['vinyl', 'midnight'],
+        releaseId: 'rel-s1',
+        release: rel1,
+      },
+    ],
+  };
+  prismaMock.rating = {
+    findMany: async () => [
+      {
+        id: 'rat-s1',
+        value: 5,
+        createdAt: new Date('2026-03-10T00:00:00Z'),
+        releaseId: 'rel-s1',
+        release: rel1,
+      },
+    ],
+  };
+  prismaMock.releaseListen = { findMany: async () => [] };
+  prismaMock.releaseLike = { findMany: async () => [{ releaseId: 'rel-s1', createdAt: new Date('2026-03-10T00:00:00Z') }] };
+  prismaMock.review = { findMany: async () => [{ id: 'rev-s1', createdAt: new Date('2026-03-10T00:00:00Z'), tags: ['vinyl'] }] };
+  prismaMock.list = { findMany: async () => [] };
+
+  const req: any = { params: { id: 'naolfeyisa' }, query: { year: '2026' } };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await userController.getUserStats(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.selectedYear, 2026);
+  assert.equal(res.body.data.totals.listenedReleases, 1);
+  assert.equal(res.body.data.totals.relistens, 1);
+  assert.equal(res.body.data.totals.averageRating, 5);
+  assert.equal(res.body.data.monthlyLogs[2].count, 1);
+  assert.equal(res.body.data.topGenres[0].genre, 'R&B');
+  assert.equal(res.body.data.topTags[0].tag, 'vinyl');
+});
+
+test('listController.reorderListItems persists reordered positions inside a transaction', async () => {
+  const prismaMock = prisma as any;
+  const updates: Array<{ id: string; position: number }> = [];
+  prismaMock.list = {
+    findUnique: async () => ({ id: 'list-r1', userId: 'owner-1' }),
+  };
+  prismaMock.listItem = {
+    findMany: async () => [{ id: 'item-a' }, { id: 'item-b' }],
+  };
+  prismaMock.$transaction = async (cb: any) =>
+    cb({
+      listItem: {
+        update: async (args: any) => {
+          updates.push({ id: args.where.id, position: args.data.position });
+          return { id: args.where.id, position: args.data.position };
+        },
+      },
+    });
+
+  const req: any = {
+    params: { id: 'list-r1' },
+    body: { itemIds: ['item-b', 'item-a'] },
+    user: { id: 'owner-1' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await listController.reorderListItems(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.success, true);
+  assert.deepEqual(updates.slice(-2), [
+    { id: 'item-b', position: 1 },
+    { id: 'item-a', position: 2 },
+  ]);
 });

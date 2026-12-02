@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AudioLines, Check, Copy, Eye, LayoutGrid, List as ListIcon, MessageCircle, Send, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, AudioLines, Check, Copy, Eye, GripVertical, LayoutGrid, List as ListIcon, MessageCircle, Send, Trash2 } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
 import { ListLikeButton } from '@/components/lists/list-like-button'
 import { ArtistCreditLine } from '@/components/music/artist-credit-line'
@@ -18,10 +18,11 @@ import {
   deleteListComment,
   getListById,
   removeListItem,
+  reorderListItems,
   updateList,
   updateListItem,
 } from '@/lib/auth-api'
-import { listHref, releaseHref, userHref, userSectionHref } from '@/lib/routes'
+import { listHref, releaseHref, tagHref, userHref, userSectionHref } from '@/lib/routes'
 import { formatDate } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type { List, ListItem } from '@/types'
@@ -61,6 +62,9 @@ export function ListDetailView({ listId }: { listId: string }) {
   const [commentPending, setCommentPending] = useState(false)
   const [cloning, setCloning] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [reordering, setReordering] = useState(false)
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null)
+  const [dragOverItemId, setDragOverItemId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -211,6 +215,34 @@ export function ListDetailView({ listId }: { listId: string }) {
     }
   }
 
+  async function handleReorderMove(sourceItemId: string, targetIndex: number) {
+    if (!list || !isOwner || reordering) return
+    const ordered = [...(list.items || [])].sort((a, b) => a.position - b.position)
+    const fromIndex = ordered.findIndex((item) => item.id === sourceItemId)
+    if (fromIndex < 0 || targetIndex < 0 || targetIndex >= ordered.length || fromIndex === targetIndex) {
+      return
+    }
+
+    const nextItems = [...ordered]
+    const [moved] = nextItems.splice(fromIndex, 1)
+    nextItems.splice(targetIndex, 0, moved)
+    const renumbered = nextItems.map((item, idx) => ({ ...item, position: idx + 1 }))
+
+    const previousItems = list.items || []
+    setList({ ...list, items: renumbered })
+    setReordering(true)
+    setError(null)
+
+    try {
+      await reorderListItems(list.id, renumbered.map((item) => item.id))
+    } catch (caught: any) {
+      setList({ ...list, items: previousItems })
+      setError(caught?.response?.data?.error || 'Unable to save new list order right now.')
+    } finally {
+      setReordering(false)
+    }
+  }
+
   async function handleDeleteComment(commentId: string) {
     if (!list) return
     try {
@@ -251,9 +283,11 @@ export function ListDetailView({ listId }: { listId: string }) {
     )
   }
 
+  const canReorder = isOwner && sortBy === 'order' && typeFilter === 'ALL' && filteredItems.length > 1
+
   return (
     <main className="min-h-screen bg-[#14181c] text-white">
-      <div className="mx-auto max-w-[950px] px-4 pb-16 pt-20 sm:px-6">
+      <div className="mx-auto max-w-[950px] px-4 pb-16 pt-8 sm:px-6">
         <div className="mb-4">
           <Link
             href={isOwner ? '/profile#manage-lists' : userSectionHref(list.user, 'lists')}
@@ -361,12 +395,13 @@ export function ListDetailView({ listId }: { listId: string }) {
                 {list.tags && list.tags.length > 0 ? (
                   <div className="mt-4 flex flex-wrap gap-1.5">
                     {list.tags.map((tag) => (
-                      <span
+                      <Link
                         key={tag}
-                        className="rounded-[2px] border border-[#2c3440] bg-[#1f2b38] px-2 py-0.5 text-[11px] text-[#99aabb]"
+                        href={tagHref(tag)}
+                        className="rounded-[2px] border border-[#2c3440] bg-[#1f2b38] px-2 py-0.5 text-[11px] text-[#99aabb] transition hover:border-[#445566] hover:text-white"
                       >
-                        {tag}
-                      </span>
+                        #{tag}
+                      </Link>
                     ))}
                   </div>
                 ) : null}
@@ -482,41 +517,74 @@ export function ListDetailView({ listId }: { listId: string }) {
             </select>
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              className={
-                viewMode === 'grid'
-                  ? 'rounded-[3px] bg-[#2c3440] p-1.5 text-white'
-                  : 'rounded-[3px] p-1.5 text-[#667788] hover:text-white'
-              }
-              title="Poster grid"
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('detailed')}
-              className={
-                viewMode === 'detailed'
-                  ? 'rounded-[3px] bg-[#2c3440] p-1.5 text-white'
-                  : 'rounded-[3px] p-1.5 text-[#667788] hover:text-white'
-              }
-              title="Detailed view with notes"
-            >
-              <ListIcon className="h-4 w-4" />
-            </button>
+          <div className="flex items-center gap-3">
+            {canReorder ? (
+              <span className="hidden text-[11px] text-[#667788] sm:inline">
+                {reordering ? 'Saving order…' : 'Drag or use arrows to reorder'}
+              </span>
+            ) : null}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={
+                  viewMode === 'grid'
+                    ? 'rounded-[3px] bg-[#2c3440] p-1.5 text-white'
+                    : 'rounded-[3px] p-1.5 text-[#667788] hover:text-white'
+                }
+                title="Poster grid"
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('detailed')}
+                className={
+                  viewMode === 'detailed'
+                    ? 'rounded-[3px] bg-[#2c3440] p-1.5 text-white'
+                    : 'rounded-[3px] p-1.5 text-[#667788] hover:text-white'
+                }
+                title="Detailed view with notes"
+              >
+                <ListIcon className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </section>
 
         {/* List Items: Poster Grid or Detailed Notes View */}
         {viewMode === 'grid' ? (
           <section className="mt-6 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-4 md:grid-cols-5">
-            {filteredItems.map((item) => {
+            {filteredItems.map((item, idx) => {
               const heard = listenedSet.has(item.release.id)
+              const isDropTarget = dragOverItemId === item.id && draggedItemId !== item.id
               return (
-                <article key={item.id} className="group flex flex-col">
+                <article
+                  key={item.id}
+                  draggable={canReorder}
+                  onDragStart={() => setDraggedItemId(item.id)}
+                  onDragOver={(event) => {
+                    if (!canReorder) return
+                    event.preventDefault()
+                    setDragOverItemId(item.id)
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverItemId === item.id) setDragOverItemId(null)
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    if (draggedItemId && draggedItemId !== item.id) {
+                      void handleReorderMove(draggedItemId, idx)
+                    }
+                    setDraggedItemId(null)
+                    setDragOverItemId(null)
+                  }}
+                  onDragEnd={() => {
+                    setDraggedItemId(null)
+                    setDragOverItemId(null)
+                  }}
+                  className={`group flex flex-col transition ${isDropTarget ? 'ring-2 ring-[#40bcf4] rounded-[3px]' : ''}`}
+                >
                   <div className="relative overflow-hidden rounded-[3px] border border-[#2c3440] transition-colors group-hover:border-[#00c030]">
                     <Link href={releaseHref(item.release)} className="block aspect-square bg-[#1f2b38]">
                       <CoverArt title={item.release.title} artworkUrl={item.release.artworkUrl} />
@@ -559,13 +627,37 @@ export function ListDetailView({ listId }: { listId: string }) {
                       </div>
                     ) : null}
                     {isOwner ? (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(item.id)}
-                        className="mt-1 text-[10px] uppercase tracking-wider text-[#ffaa55] hover:text-white"
-                      >
-                        Remove
-                      </button>
+                      <div className="mt-1 flex items-center gap-2">
+                        {canReorder ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleReorderMove(item.id, idx - 1)}
+                              disabled={idx === 0 || reordering}
+                              title="Move earlier"
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-[2px] border border-[#2c3440] bg-[#1f2b38] text-[#99aabb] hover:text-white disabled:opacity-35"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleReorderMove(item.id, idx + 1)}
+                              disabled={idx === filteredItems.length - 1 || reordering}
+                              title="Move later"
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-[2px] border border-[#2c3440] bg-[#1f2b38] text-[#99aabb] hover:text-white disabled:opacity-35"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.id)}
+                          className="text-[10px] uppercase tracking-wider text-[#ffaa55] hover:text-white"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     ) : item.notes ? (
                       <p className="mt-1 line-clamp-2 text-[11px] text-[#99aabb]">{item.notes}</p>
                     ) : null}
@@ -576,12 +668,43 @@ export function ListDetailView({ listId }: { listId: string }) {
           </section>
         ) : (
           <section className="mt-4 divide-y divide-[#2c3440]">
-            {filteredItems.map((item) => {
+            {filteredItems.map((item, idx) => {
               const year = item.release.releaseDate ? new Date(item.release.releaseDate).getUTCFullYear() : null
               const heard = listenedSet.has(item.release.id)
+              const isDropTarget = dragOverItemId === item.id && draggedItemId !== item.id
               return (
-                <article key={item.id} className="flex flex-col gap-4 py-4 sm:flex-row sm:items-start">
-                  <div className="flex items-start gap-3">
+                <article
+                  key={item.id}
+                  draggable={canReorder}
+                  onDragStart={() => setDraggedItemId(item.id)}
+                  onDragOver={(event) => {
+                    if (!canReorder) return
+                    event.preventDefault()
+                    setDragOverItemId(item.id)
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverItemId === item.id) setDragOverItemId(null)
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    if (draggedItemId && draggedItemId !== item.id) {
+                      void handleReorderMove(draggedItemId, idx)
+                    }
+                    setDraggedItemId(null)
+                    setDragOverItemId(null)
+                  }}
+                  onDragEnd={() => {
+                    setDraggedItemId(null)
+                    setDragOverItemId(null)
+                  }}
+                  className={`flex flex-col gap-4 py-4 sm:flex-row sm:items-start ${isDropTarget ? 'bg-[#1f2b38]/60' : ''}`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    {canReorder ? (
+                      <span className="cursor-grab pt-1 text-[#667788] hover:text-white" title="Drag to reorder">
+                        <GripVertical className="h-4 w-4" />
+                      </span>
+                    ) : null}
                     <span className="w-6 shrink-0 pt-1 text-right font-mono text-xs font-bold tabular-nums text-[#667788]">
                       {item.position}.
                     </span>
@@ -623,13 +746,35 @@ export function ListDetailView({ listId }: { listId: string }) {
                           className="min-h-[60px] w-full rounded-[3px] border border-[#445566] bg-[#14181c] px-3 py-2 text-xs text-white placeholder:text-[#667788] outline-none focus:border-[#00c030]"
                           placeholder="Add curator notes for this entry…"
                         />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(item.id)}
-                          className="text-[11px] font-semibold uppercase tracking-wider text-[#ffaa55] hover:text-white"
-                        >
-                          Remove from list
-                        </button>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {canReorder ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => void handleReorderMove(item.id, idx - 1)}
+                                disabled={idx === 0 || reordering}
+                                className="inline-flex items-center gap-1 rounded-[2px] border border-[#2c3440] bg-[#1f2b38] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#99aabb] hover:text-white disabled:opacity-35"
+                              >
+                                <ArrowUp className="h-3 w-3" /> Up
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleReorderMove(item.id, idx + 1)}
+                                disabled={idx === filteredItems.length - 1 || reordering}
+                                className="inline-flex items-center gap-1 rounded-[2px] border border-[#2c3440] bg-[#1f2b38] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#99aabb] hover:text-white disabled:opacity-35"
+                              >
+                                <ArrowDown className="h-3 w-3" /> Down
+                              </button>
+                            </div>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.id)}
+                            className="text-[11px] font-semibold uppercase tracking-wider text-[#ffaa55] hover:text-white"
+                          >
+                            Remove from list
+                          </button>
+                        </div>
                       </div>
                     ) : item.notes ? (
                       <p className="mt-2 font-['TiemposTextWeb',_Georgia,_serif] text-sm leading-relaxed text-[#99aabb]">

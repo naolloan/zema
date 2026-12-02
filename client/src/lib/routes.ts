@@ -7,7 +7,7 @@ export function userHref(user: { id: string; username?: string | null }) {
 
 export function userSectionHref(
   user: { id: string; username?: string | null },
-  section: 'diary' | 'reviews' | 'lists' | 'likes' | 'followers' | 'following' | 'watchlist' | 'releases',
+  section: 'diary' | 'reviews' | 'lists' | 'likes' | 'followers' | 'following' | 'watchlist' | 'releases' | 'stats',
 ) {
   if (section === 'watchlist' || section === 'releases') {
     return `${userHref(user)}?tab=${section}`
@@ -45,4 +45,12 @@ export function reviewLikesHref(
   release: { id: string; slug?: string | null },
 ) {
   return `/${encodeURIComponent(username)}/release/${encodeURIComponent(release.slug || release.id)}/likes`
+}
+
+export function tagHref(tag: string, username?: string | null) {
+  const normalized = tag.trim().toLowerCase()
+  if (username) {
+    return `/${encodeURIComponent(username)}/tag/${encodeURIComponent(normalized)}`
+  }
+  return `/tag/${encodeURIComponent(normalized)}`
 }

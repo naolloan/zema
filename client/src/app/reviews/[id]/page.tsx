@@ -10,7 +10,7 @@ import { CoverArt } from '@/components/music/cover-art'
 import { LetterboxdStars } from '@/components/music/letterboxd-stars'
 import { UserAvatar } from '@/components/profile/user-avatar'
 import { addReviewComment, deleteReviewComment, getReviewById, toggleReviewLike } from '@/lib/auth-api'
-import { releaseHref, reviewLikesHref, userHref } from '@/lib/routes'
+import { releaseHref, reviewLikesHref, tagHref, userHref } from '@/lib/routes'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type { Review } from '@/types'
@@ -227,12 +227,13 @@ export default function ReviewDetailPage() {
             {review.tags && review.tags.length > 0 ? (
               <div className="mt-5 flex flex-wrap gap-1.5">
                 {review.tags.map((tag) => (
-                  <span
+                  <Link
                     key={tag}
-                    className="rounded-[2px] border border-[#2c3440] bg-[#14181c] px-2 py-0.5 text-[11px] text-[#99aabb]"
+                    href={tagHref(tag)}
+                    className="rounded-[2px] border border-[#2c3440] bg-[#14181c] px-2 py-0.5 text-[11px] text-[#99aabb] transition hover:border-[#445566] hover:text-white"
                   >
-                    {tag}
-                  </span>
+                    #{tag}
+                  </Link>
                 ))}
               </div>
             ) : null}

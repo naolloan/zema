@@ -26,6 +26,7 @@ import { ReviewCard } from '@/components/music/review-card'
 import { FavoriteManager } from '@/components/profile/favorite-manager'
 import { FollowButton } from '@/components/profile/follow-button'
 import { UserAvatar } from '@/components/profile/user-avatar'
+import { UserStatsView } from '@/components/profile/user-stats-view'
 import {
   getFollowers,
   getFollowing,
@@ -40,7 +41,7 @@ import {
   getUserWantToHear,
   removeWantToHear,
 } from '@/lib/auth-api'
-import { artistHref, listHref, releaseHref, userHref } from '@/lib/routes'
+import { artistHref, listHref, releaseHref, tagHref, userHref } from '@/lib/routes'
 import { formatDate } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type {
@@ -65,6 +66,7 @@ type ProfileTab =
   | 'watchlist'
   | 'lists'
   | 'likes'
+  | 'stats'
   | 'network'
 
 type NetworkModal = 'followers' | 'following' | null
@@ -78,6 +80,7 @@ const VALID_TABS: ProfileTab[] = [
   'watchlist',
   'lists',
   'likes',
+  'stats',
   'network',
 ]
 
@@ -90,6 +93,7 @@ const tabs: Array<{ id: ProfileTab; label: string }> = [
   { id: 'watchlist', label: 'Watchlist' },
   { id: 'lists', label: 'Lists' },
   { id: 'likes', label: 'Likes' },
+  { id: 'stats', label: 'Stats' },
   { id: 'network', label: 'Network' },
 ]
 
@@ -840,6 +844,7 @@ export function ProfilePageView({ profileId, self = false, initialTab }: Profile
                             key={entry.id}
                             entry={entry}
                             liked={likedReleaseIdSet.has(entry.release.id)}
+                            username={profile.username}
                           />
                         ))}
                       </div>
@@ -963,6 +968,8 @@ export function ProfilePageView({ profileId, self = false, initialTab }: Profile
               ) : null}
             </TabSection>
           ) : null}
+
+          {selectedTab === 'stats' ? <UserStatsView profileId={profile.id} embedded /> : null}
 
           {selectedTab === 'network' ? (
             <div className="grid gap-8 lg:grid-cols-2">
@@ -1111,7 +1118,7 @@ function ActivityRow({ item }: { item: ActivityRowItem }) {
   )
 }
 
-function DiaryRow({ entry, liked }: { entry: DiaryEntry; liked: boolean }) {
+function DiaryRow({ entry, liked, username }: { entry: DiaryEntry; liked: boolean; username?: string }) {
   const day = new Date(entry.listenedAt).getUTCDate()
   const year = entry.release.releaseDate ? new Date(entry.release.releaseDate).getUTCFullYear() : null
 
@@ -1122,10 +1129,25 @@ function DiaryRow({ entry, liked }: { entry: DiaryEntry; liked: boolean }) {
         <CoverArt title={entry.release.title} artworkUrl={entry.release.artworkUrl} />
       </Link>
       <div className="min-w-0">
-        <Link href={releaseHref(entry.release)} className="truncate font-['TiemposTextWeb',_Georgia,_serif] text-[15px] font-bold text-white hover:text-[#40bcf4]">
-          {entry.release.title}
-        </Link>
-        {year ? <span className="ml-2 text-xs text-[#667788]">{year}</span> : null}
+        <div>
+          <Link href={releaseHref(entry.release)} className="truncate font-['TiemposTextWeb',_Georgia,_serif] text-[15px] font-bold text-white hover:text-[#40bcf4]">
+            {entry.release.title}
+          </Link>
+          {year ? <span className="ml-2 text-xs text-[#667788]">{year}</span> : null}
+        </div>
+        {entry.tags && entry.tags.length > 0 ? (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {entry.tags.slice(0, 4).map((tag) => (
+              <Link
+                key={tag}
+                href={tagHref(tag, username)}
+                className="rounded-[2px] bg-[#2c3440] px-1.5 py-0.5 text-[10px] text-[#99aabb] transition hover:bg-[#3b4758] hover:text-white"
+              >
+                #{tag}
+              </Link>
+            ))}
+          </div>
+        ) : null}
       </div>
       <div className="flex items-center gap-2.5">
         {entry.rating ? <LetterboxdStars value={entry.rating.value} /> : <span className="text-xs text-[#445566]">—</span>}

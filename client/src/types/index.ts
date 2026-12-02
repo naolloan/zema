@@ -570,3 +570,68 @@ export interface ReleaseCatalogResponse extends PaginatedEnvelope<Release> {
     type: Release['type'] | null
   }
 }
+
+export interface PopularTagItem {
+  tag: string
+  count: number
+}
+
+export interface TagFeedData {
+  tag: string
+  scopedUser: User | null
+  counts: {
+    releases: number
+    reviews: number
+    diaryEntries: number
+    lists: number
+  }
+  releases: Release[]
+  reviews: Review[]
+  diaryEntries: DiaryEntry[]
+  lists: List[]
+}
+
+export interface UserStatsData {
+  user: User
+  selectedYear: number | null
+  availableYears: number[]
+  monthlyYear: number
+  totals: {
+    listenedReleases: number
+    diaryLogs: number
+    reviews: number
+    ratings: number
+    likedReleases: number
+    lists: number
+    relistens: number
+    averageRating: number
+  }
+  ratingHistogram: Array<{
+    value: number
+    count: number
+  }>
+  monthlyLogs: Array<{
+    month: string
+    count: number
+  }>
+  decades: Array<{
+    decade: string
+    count: number
+  }>
+  topGenres: Array<{
+    genre: string
+    count: number
+    averageRating: number | null
+  }>
+  topArtists: Array<{
+    artist: Artist
+    releaseCount: number
+    logCount: number
+    averageRating: number | null
+  }>
+  topTags: Array<{
+    tag: string
+    count: number
+  }>
+  highestRated: Release[]
+}

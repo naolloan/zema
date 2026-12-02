@@ -1084,20 +1084,28 @@ class ListController {
       }
 
       await prisma.$transaction(async (tx) => {
-        for (let index = 0; index < itemIds.length; index += 1) {
-          await tx.listItem.update({
-            where: { id: itemIds[index] },
-            data: { position: -(index + 1) },
-          });
-        }
+        await Promise.all(
+          itemIds.map((itemId: string, index: number) =>
+            tx.listItem.update({
+              where: { id: itemId },
+              data: { position: -(index + 1) },
+            }),
+          ),
+        );
 
-        for (let index = 0; index < itemIds.length; index += 1) {
-          await tx.listItem.update({
-            where: { id: itemIds[index] },
-            data: { position: index + 1 },
-          });
-        }
-      });
+        await Promise.all(
+          itemIds.map((itemId: string, index: number) =>
+            tx.listItem.update({
+              where: { id: itemId },
+              data: { position: index + 1 },
+            }),
+          ),
+        );
+      }, { maxWait: 10000, timeout: 15000 });
+
+      if (res.locals) {
+        res.locals.cacheReleaseId = undefined;
+      }
 
       res.json({ success: true, message: 'List items reordered successfully' });
     } catch (error) {

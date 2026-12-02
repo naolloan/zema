@@ -22,6 +22,7 @@ router.get('/:id/following', optionalAuth, userController.getFollowing);
 router.post('/:id/follow', authenticateToken, userController.followUser);
 router.delete('/:id/follow', authenticateToken, userController.unfollowUser);
 router.get('/:id', optionalAuth, userController.getUserById);
+router.get('/:id/stats', optionalAuth, userController.getUserStats);
 router.get('/:id/reviews', optionalAuth, userController.getUserReviews);
 router.get('/:id/diary', optionalAuth, userController.getUserDiary);
 router.get('/:id/favorites', optionalAuth, userController.getUserFavorites);

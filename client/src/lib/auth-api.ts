@@ -553,3 +553,7 @@ export async function updateListItem(listId: string, itemId: string, payload: { 
 export async function removeListItem(listId: string, itemId: string): Promise<void> {
   await api.delete(`/lists/${listId}/items/${itemId}`)
 }
+
+export async function reorderListItems(listId: string, itemIds: string[]): Promise<void> {
+  await api.put(`/lists/${listId}/reorder`, { itemIds })
+}

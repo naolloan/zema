@@ -4,6 +4,10 @@ import { musicBrainzService } from '../services/musicBrainzService';
 import { createError } from '../middleware/errorHandler';
 import { prisma } from '../prisma';
 import { listPreviewInclude, releaseSummaryInclude, trackInclude, serializeListSummary, serializeReleaseSummary, serializeTrack } from '../utils/serializers';
+import {
+  findOrCreateCanonicalReleaseFromSpotify,
+  findOrCreateCanonicalTrackFromSpotify,
+} from '../services/catalogSyncService';
 
 import { TtlCache } from '../utils/ttlCache';
 
@@ -452,127 +456,12 @@ class SearchController {
     };
   }
 
-  private async findOrCreateSpotifyArtist(spotifyArtist: { id: string; name: string }) {
-    let artist = await prisma.artist.findFirst({ where: { spotifyId: spotifyArtist.id } });
-    if (!artist) {
-      artist = await prisma.artist.create({
-        data: {
-          spotifyId: spotifyArtist.id,
-          name: spotifyArtist.name,
-          type: 'INDIVIDUAL',
-        },
-      });
-    }
-    return artist;
-  }
-
-  private mapSpotifyReleaseType(albumType: string | null | undefined, title: string) {
-    const normalizedTitle = (title || '').toLowerCase();
-    if (normalizedTitle.includes('mixtape')) {
-      return 'MIXTAPE' as const;
-    }
-
-    if ((albumType || '').toLowerCase() === 'single') {
-      return 'SINGLE' as const;
-    }
-
-    return 'ALBUM' as const;
-  }
-
-  private parseDate(value: string | null | undefined) {
-    if (!value) return null;
-    if (/^\d{4}$/.test(value)) {
-      return new Date(`${value}-01-01T00:00:00.000Z`);
-    }
-    if (/^\d{4}-\d{2}$/.test(value)) {
-      return new Date(`${value}-01T00:00:00.000Z`);
-    }
-
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
-
   private async findOrCreateReleaseFromSpotify(album: any) {
-    const existingRelease = await prisma.release.findFirst({
-      where: { spotifyId: album.id },
-      include: releaseSummaryInclude,
-    });
-    if (existingRelease) {
-      return existingRelease;
-    }
-
-    const credits = album.artists || [];
-    if (credits.length === 0) {
-      return null;
-    }
-
-    const artists = await Promise.all(credits.map((credit: any) => this.findOrCreateSpotifyArtist(credit)));
-
-    return prisma.release.create({
-      data: {
-        spotifyId: album.id,
-        title: album.name,
-        type: this.mapSpotifyReleaseType(album.album_type, album.name),
-        releaseDate: this.parseDate(album.release_date),
-        artworkUrl: album.images?.[0]?.url || null,
-        artistId: artists[0].id,
-        artistCredits: {
-          create: artists.map((artist: any, index: number) => ({
-            artistId: artist.id,
-            role: index === 0 ? 'MAIN_ARTIST' : 'FEATURED_ARTIST',
-            joinPhrase: null,
-            position: index + 1,
-          })),
-        },
-      },
-      include: releaseSummaryInclude,
-    });
+    return findOrCreateCanonicalReleaseFromSpotify(album, { include: releaseSummaryInclude });
   }
 
   private async findOrCreateTrackFromSpotify(spotifyTrack: any) {
-    const existingTrack = await prisma.track.findFirst({
-      where: { spotifyId: spotifyTrack.id },
-      include: trackInclude,
-    });
-    if (existingTrack) {
-      return existingTrack;
-    }
-
-    const credits = spotifyTrack.artists || [];
-    const createdArtists = await Promise.all(credits.map((credit: any) => this.findOrCreateSpotifyArtist(credit)));
-
-    let releaseId: string | null = null;
-    if (spotifyTrack.album?.id) {
-      const albumRelease = await this.findOrCreateReleaseFromSpotify({
-        id: spotifyTrack.album.id,
-        name: spotifyTrack.album.name,
-        album_type: spotifyTrack.album.album_type || 'album',
-        release_date: spotifyTrack.album.release_date,
-        images: spotifyTrack.album.images || [],
-        artists: credits,
-      });
-      releaseId = albumRelease?.id || null;
-    }
-
-    return prisma.track.create({
-      data: {
-        spotifyId: spotifyTrack.id,
-        title: spotifyTrack.name,
-        duration: spotifyTrack.duration_ms ? Math.round(spotifyTrack.duration_ms / 1000) : null,
-        discNumber: spotifyTrack.disc_number ? parseInt(String(spotifyTrack.disc_number), 10) || null : null,
-        trackNumber: spotifyTrack.track_number ? parseInt(String(spotifyTrack.track_number), 10) || null : null,
-        releaseId,
-        artistCredits: {
-          create: createdArtists.map((artist: any, index: number) => ({
-            artistId: artist.id,
-            role: index === 0 ? 'MAIN_ARTIST' : 'FEATURED_ARTIST',
-            joinPhrase: null,
-            position: index + 1,
-          })),
-        },
-      },
-      include: trackInclude,
-    });
+    return findOrCreateCanonicalTrackFromSpotify(spotifyTrack, trackInclude);
   }
 }
 

@@ -19,6 +19,9 @@ import type {
   SearchResult,
   List,
   User,
+  PopularTagItem,
+  TagFeedData,
+  UserStatsData,
 } from '@/types'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000'
@@ -633,6 +636,33 @@ export async function getReviewLikesDetails(reviewId: string, page = 1, limit = 
 export async function getReviewLikesByUserAndRelease(username: string, release: string, page = 1, limit = 25): Promise<ReviewLikersData | null> {
   try {
     return await fetchJson<ReviewLikersData>(`/reviews/by-user-release/likes?username=${encodeURIComponent(username)}&release=${encodeURIComponent(release)}&page=${page}&limit=${limit}`)
+  } catch {
+    return null
+  }
+}
+
+export async function getPopularTags(limit = 24): Promise<PopularTagItem[]> {
+  try {
+    return await fetchJson<PopularTagItem[]>(`/tags/popular?limit=${limit}`)
+  } catch {
+    return []
+  }
+}
+
+export async function getTagFeed(tag: string, username?: string, limit = 18): Promise<TagFeedData | null> {
+  try {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (username) params.set('username', username)
+    return await fetchJson<TagFeedData>(`/tags/${encodeURIComponent(tag)}?${params.toString()}`)
+  } catch {
+    return null
+  }
+}
+
+export async function getUserStats(userId: string, year?: number): Promise<UserStatsData | null> {
+  try {
+    const params = year ? `?year=${year}` : ''
+    return await fetchJson<UserStatsData>(`/users/${encodeURIComponent(userId)}/stats${params}`)
   } catch {
     return null
   }

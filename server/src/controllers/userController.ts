@@ -172,6 +172,7 @@ class UserController {
     this.removeFavoriteArtist = this.removeFavoriteArtist.bind(this);
     this.getUserWantToHear = this.getUserWantToHear.bind(this);
     this.getUserLists = this.getUserLists.bind(this);
+    this.getUserStats = this.getUserStats.bind(this);
     this.getMyNotifications = this.getMyNotifications.bind(this);
     this.markNotificationsRead = this.markNotificationsRead.bind(this);
     this.markNotificationReadState = this.markNotificationReadState.bind(this);
@@ -1809,6 +1810,281 @@ class UserController {
       isFollowedBy: false,
       isFriend: false,
     };
+  }
+
+  async getUserStats(req: Request, res: Response, next: NextFunction) {
+    try {
+      const targetUserId = await resolveUserIdOrFallback(req.params.id);
+      const currentUserId = (req as AuthRequest).user?.id;
+      const rawYear = typeof req.query.year === 'string' ? req.query.year.trim() : '';
+      const parsedYear = /^\d{4}$/.test(rawYear) ? Number.parseInt(rawYear, 10) : null;
+
+      const user = await prisma.user.findUnique({
+        where: { id: targetUserId },
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          avatarUrl: true,
+          createdAt: true,
+        },
+      });
+
+      if (!user) {
+        return next(createError('User not found', 404));
+      }
+
+      const isSelf = currentUserId === user.id;
+
+      const [diaryEntries, ratings, releaseListens, releaseLikes, reviews, lists]: [
+        any[],
+        any[],
+        any[],
+        any[],
+        any[],
+        any[],
+      ] = await Promise.all([
+        prisma.diaryEntry.findMany({
+          where: { userId: user.id },
+          select: {
+            id: true,
+            listenedAt: true,
+            relisten: true,
+            rating: true,
+            tags: true,
+            releaseId: true,
+            release: {
+              include: releaseSummaryInclude,
+            },
+          },
+          orderBy: { listenedAt: 'desc' },
+        }),
+        prisma.rating.findMany({
+          where: { userId: user.id },
+          select: {
+            id: true,
+            value: true,
+            createdAt: true,
+            releaseId: true,
+            release: {
+              include: releaseSummaryInclude,
+            },
+          },
+          orderBy: [{ value: 'desc' }, { updatedAt: 'desc' }],
+        }),
+        prisma.releaseListen.findMany({
+          where: { userId: user.id },
+          select: {
+            releaseId: true,
+            createdAt: true,
+            release: {
+              include: releaseSummaryInclude,
+            },
+          },
+        }),
+        prisma.releaseLike.findMany({
+          where: { userId: user.id },
+          select: { releaseId: true, createdAt: true },
+        }),
+        prisma.review.findMany({
+          where: { userId: user.id },
+          select: { id: true, createdAt: true, tags: true },
+        }),
+        prisma.list.findMany({
+          where: { userId: user.id, ...(isSelf ? {} : { isPublic: true }) },
+          select: { id: true, createdAt: true, tags: true },
+        }),
+      ]);
+
+      const yearSet = new Set<number>();
+      diaryEntries.forEach((entry) => yearSet.add(new Date(entry.listenedAt).getUTCFullYear()));
+      ratings.forEach((rating) => yearSet.add(new Date(rating.createdAt).getUTCFullYear()));
+      releaseListens.forEach((listen) => yearSet.add(new Date(listen.createdAt).getUTCFullYear()));
+      const availableYears = Array.from(yearSet).sort((a, b) => b - a);
+
+      const inSelectedYear = (value: Date | string) =>
+        parsedYear === null || new Date(value).getUTCFullYear() === parsedYear;
+
+      const scopedDiary = diaryEntries.filter((e) => inSelectedYear(e.listenedAt));
+      const scopedRatings = ratings.filter((r) => inSelectedYear(r.createdAt));
+      const scopedListens = releaseListens.filter((l) => inSelectedYear(l.createdAt));
+      const scopedLikes = releaseLikes.filter((l) => inSelectedYear(l.createdAt));
+      const scopedReviews = reviews.filter((r) => inSelectedYear(r.createdAt));
+      const scopedLists = lists.filter((l) => inSelectedYear(l.createdAt));
+
+      const ratingByReleaseId = new Map<string, number>();
+      for (const r of ratings) {
+        ratingByReleaseId.set(r.releaseId, r.value);
+      }
+
+      const distinctReleaseMap = new Map<string, any>();
+      for (const entry of scopedDiary) {
+        if (entry.release) distinctReleaseMap.set(entry.releaseId, entry.release);
+      }
+      for (const listen of scopedListens) {
+        if (listen.release) distinctReleaseMap.set(listen.releaseId, listen.release);
+      }
+      for (const rating of scopedRatings) {
+        if (rating.release) distinctReleaseMap.set(rating.releaseId, rating.release);
+      }
+
+      const ratingSum = scopedRatings.reduce((sum, r) => sum + r.value, 0);
+      const averageRating = scopedRatings.length > 0 ? Number((ratingSum / scopedRatings.length).toFixed(2)) : 0;
+
+      const ALLOWED_BUCKETS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+      const bucketMap = new Map<number, number>(ALLOWED_BUCKETS.map((v) => [v, 0]));
+      for (const r of scopedRatings) {
+        bucketMap.set(r.value, (bucketMap.get(r.value) || 0) + 1);
+      }
+      const ratingHistogram = ALLOWED_BUCKETS.map((value) => ({
+        value,
+        count: bucketMap.get(value) || 0,
+      }));
+
+      const monthlyYear = parsedYear ?? availableYears[0] ?? new Date().getUTCFullYear();
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthCounts = new Array<number>(12).fill(0);
+      for (const entry of diaryEntries) {
+        const dt = new Date(entry.listenedAt);
+        if (dt.getUTCFullYear() === monthlyYear) {
+          monthCounts[dt.getUTCMonth()] += 1;
+        }
+      }
+      const monthlyLogs = monthNames.map((label, idx) => ({
+        month: label,
+        count: monthCounts[idx],
+      }));
+
+      const decadeCounts = new Map<string, number>();
+      const genreStats = new Map<string, { label: string; count: number; ratingSum: number; ratingCount: number }>();
+      const artistStats = new Map<string, { artist: any; releaseIds: Set<string>; logCount: number; ratingSum: number; ratingCount: number }>();
+
+      for (const [releaseId, release] of distinctReleaseMap.entries()) {
+        if (release.releaseDate) {
+          const yr = new Date(release.releaseDate).getUTCFullYear();
+          const decade = `${Math.floor(yr / 10) * 10}s`;
+          decadeCounts.set(decade, (decadeCounts.get(decade) || 0) + 1);
+        }
+
+        const userVal = ratingByReleaseId.get(releaseId);
+        const rawGenres: string[] = [
+          ...(Array.isArray(release.genres) ? release.genres : []),
+          ...(Array.isArray(release.artist?.spotifyGenres) ? release.artist.spotifyGenres : []),
+        ];
+        const uniqueGenres = new Map<string, string>();
+        for (const g of rawGenres) {
+          const clean = String(g || '').trim();
+          if (clean && !uniqueGenres.has(clean.toLowerCase())) {
+            uniqueGenres.set(clean.toLowerCase(), clean);
+          }
+        }
+        for (const [key, label] of uniqueGenres.entries()) {
+          const prev = genreStats.get(key) || { label, count: 0, ratingSum: 0, ratingCount: 0 };
+          prev.count += 1;
+          if (typeof userVal === 'number') {
+            prev.ratingSum += userVal;
+            prev.ratingCount += 1;
+          }
+          genreStats.set(key, prev);
+        }
+
+        const primaryArtist = release.artistCredits?.[0]?.artist || release.artist;
+        if (primaryArtist) {
+          const prev = artistStats.get(primaryArtist.id) || {
+            artist: serializeArtistSummary(primaryArtist),
+            releaseIds: new Set<string>(),
+            logCount: 0,
+            ratingSum: 0,
+            ratingCount: 0,
+          };
+          prev.releaseIds.add(releaseId);
+          if (typeof userVal === 'number') {
+            prev.ratingSum += userVal;
+            prev.ratingCount += 1;
+          }
+          artistStats.set(primaryArtist.id, prev);
+        }
+      }
+
+      for (const entry of scopedDiary) {
+        const primaryArtist = entry.release?.artistCredits?.[0]?.artist || entry.release?.artist;
+        if (primaryArtist && artistStats.has(primaryArtist.id)) {
+          artistStats.get(primaryArtist.id)!.logCount += 1;
+        }
+      }
+
+      const decades = Array.from(decadeCounts.entries())
+        .map(([decade, count]) => ({ decade, count }))
+        .sort((a, b) => b.decade.localeCompare(a.decade));
+
+      const topGenres = Array.from(genreStats.values())
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+        .slice(0, 10)
+        .map((item) => ({
+          genre: item.label,
+          count: item.count,
+          averageRating: item.ratingCount > 0 ? Number((item.ratingSum / item.ratingCount).toFixed(2)) : null,
+        }));
+
+      const topArtists = Array.from(artistStats.values())
+        .map((item) => ({
+          artist: item.artist,
+          releaseCount: item.releaseIds.size,
+          logCount: item.logCount,
+          averageRating: item.ratingCount > 0 ? Number((item.ratingSum / item.ratingCount).toFixed(2)) : null,
+        }))
+        .sort((a, b) => b.releaseCount - a.releaseCount || b.logCount - a.logCount)
+        .slice(0, 8);
+
+      const tagCounts = new Map<string, number>();
+      for (const item of [...scopedDiary, ...scopedReviews, ...scopedLists]) {
+        for (const tag of item.tags || []) {
+          const clean = String(tag || '').trim().toLowerCase();
+          if (clean) {
+            tagCounts.set(clean, (tagCounts.get(clean) || 0) + 1);
+          }
+        }
+      }
+      const topTags = Array.from(tagCounts.entries())
+        .map(([tag, count]) => ({ tag, count }))
+        .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+        .slice(0, 16);
+
+      const highestRated = scopedRatings.slice(0, 8).map((r) => ({
+        ...serializeReleaseSummary(r.release),
+        userRating: { id: r.id, value: r.value },
+      }));
+
+      res.setHeader('Cache-Control', isSelf ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60');
+      res.json({
+        success: true,
+        data: {
+          user: serializeUserSummary(user),
+          selectedYear: parsedYear,
+          availableYears,
+          monthlyYear,
+          totals: {
+            listenedReleases: distinctReleaseMap.size,
+            diaryLogs: scopedDiary.length,
+            reviews: scopedReviews.length,
+            ratings: scopedRatings.length,
+            likedReleases: scopedLikes.length,
+            lists: scopedLists.length,
+            relistens: scopedDiary.filter((d) => d.relisten).length,
+            averageRating,
+          },
+          ratingHistogram,
+          monthlyLogs,
+          decades,
+          topGenres,
+          topArtists,
+          topTags,
+          highestRated,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 }
 

@@ -21,6 +21,7 @@ import { searchRoutes } from './routes/search';
 import { homeRoutes } from './routes/home';
 import { activityRoutes } from './routes/activity';
 import { notificationRoutes } from './routes/notifications';
+import { tagRoutes } from './routes/tags';
 import { invalidateCachesForMutation } from './services/publicDataCache';
 
 dotenv.config();
@@ -164,6 +165,7 @@ app.use('/api/search', searchRoutes);
 app.use('/api/home', homeRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/notifications', unsafeMethodWriteLimiter, notificationRoutes);
+app.use('/api/tags', tagRoutes);
 
 // 404 handler
 app.use('*', (req, res) => {

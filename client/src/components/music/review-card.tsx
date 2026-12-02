@@ -7,7 +7,7 @@ import { BrandLoader } from '@/components/brand/brand-logo'
 import { LetterboxdStars } from '@/components/music/letterboxd-stars'
 import { UserAvatar } from '@/components/profile/user-avatar'
 import { addReviewComment, deleteReviewComment, toggleReviewLike } from '@/lib/auth-api'
-import { releaseHref, reviewLikesHref, userHref } from '@/lib/routes'
+import { releaseHref, reviewLikesHref, tagHref, userHref } from '@/lib/routes'
 import { formatDate } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type { Review } from '@/types'
@@ -203,9 +203,13 @@ export function ReviewCard({ review, onReviewChange, showReleaseLink = true }: R
           {localReview.tags?.length ? (
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               {localReview.tags.map((tag) => (
-                <span key={tag} className="rounded-[2px] bg-[#283038] px-2 py-0.5 text-[11px] text-[#9ab]">
-                  {tag}
-                </span>
+                <Link
+                  key={tag}
+                  href={tagHref(tag)}
+                  className="rounded-[2px] bg-[#283038] px-2 py-0.5 text-[11px] text-[#9ab] transition hover:bg-[#384452] hover:text-white"
+                >
+                  #{tag}
+                </Link>
               ))}
             </div>
           ) : null}
