@@ -11,9 +11,10 @@ import { RatingPicker } from '@/components/music/rating-picker'
 import { TrackReviewCard } from '@/components/music/track-review-card'
 import { createTrackReview, deleteTrackReview, rateTrack, removeTrackRating, updateTrackReview } from '@/lib/auth-api'
 import { getTrack, getTrackReviews } from '@/lib/music-api'
+import { releaseHref } from '@/lib/routes'
 import { formatDuration, formatRatingValue } from '@/lib/utils'
-import type { Track, TrackReview } from '@/types'
 import { useAuthStore } from '@/store/auth-store'
+import type { Track, TrackReview } from '@/types'
 
 function applyOptimisticTrackRatingChange(current: Track, nextValue: number | null): Track {
   const previousValue = current.userRating?.value ?? null
@@ -96,7 +97,7 @@ export default function TrackPage() {
       setLoading(false)
     }
 
-    loadTrackPage()
+    void loadTrackPage()
   }, [params?.id])
 
   const currentUserReview = useMemo(
@@ -110,25 +111,31 @@ export default function TrackPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-[60vh] max-w-5xl items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-        <BrandLoader className="h-14 w-auto" />
+      <main className="flex min-h-[70vh] items-center justify-center bg-[#14181c] px-4 py-10 text-[#99aabb]">
+        <BrandLoader className="h-6 w-auto" />
       </main>
     )
   }
 
   if (!track) {
     return (
-      <main className="mx-auto flex min-h-[60vh] max-w-4xl flex-col items-center justify-center gap-4 px-4 py-10 text-center sm:px-6 lg:px-8">
-        <h1 className="text-3xl font-semibold text-white">Song not found</h1>
-        <p className="max-w-xl text-white/60">Try searching for it again from Explore.</p>
-        <Link href="/explore" className="rounded-md bg-[#f4d35e] px-5 py-3 text-sm font-semibold text-[#111318]">
-          Back to explore
-        </Link>
+      <main className="min-h-screen bg-[#14181c] text-[#99aabb]">
+        <div className="mx-auto flex min-h-[60vh] max-w-[950px] flex-col items-center justify-center gap-4 px-4 py-10 text-center sm:px-6">
+          <h1 className="font-['TiemposTextWeb',_Georgia,_serif] text-3xl font-bold text-white">Song not found</h1>
+          <p className="max-w-xl text-sm text-[#99aabb]">Try searching for it again from Explore.</p>
+          <Link
+            href="/explore"
+            className="rounded-[3px] bg-[#00c030] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629]"
+          >
+            Back to explore
+          </Link>
+        </div>
       </main>
     )
   }
 
   const currentTrack = track
+  const parentReleaseHref = currentTrack.release ? releaseHref(currentTrack.release) : '/explore'
 
   async function handleRateTrack(value: number) {
     if (!user) {
@@ -217,38 +224,76 @@ export default function TrackPage() {
   const backdropImage = track.release?.artworkUrl
 
   return (
-    <main className="relative overflow-hidden">
+    <main className="relative min-h-screen overflow-hidden bg-[#14181c] text-[#99aabb]">
       {backdropImage ? (
         <div
-          className="absolute inset-x-0 top-0 h-[26rem] bg-cover bg-center opacity-30"
+          className="absolute inset-x-0 top-0 h-[360px] bg-cover bg-center opacity-25"
           style={{ backgroundImage: `url(${backdropImage})` }}
         />
       ) : null}
-      <div className="absolute inset-x-0 top-0 h-[26rem] bg-[linear-gradient(180deg,rgba(7,10,14,0.55),rgba(7,10,14,0.94)_70%,rgba(7,10,14,1))]" />
+      <div className="absolute inset-x-0 top-0 h-[360px] bg-[linear-gradient(180deg,rgba(20,24,28,0.45),rgba(20,24,28,0.9)_75%,#14181c)]" />
 
-      <section className="relative mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-        <Link href={currentTrack.release ? `/releases/${currentTrack.release.id}` : '/explore'} className="inline-flex items-center gap-2 text-sm font-semibold text-white/60 transition hover:text-white">
-          <ArrowLeft className="h-4 w-4" />
+      <section className="relative mx-auto max-w-[950px] px-4 py-8 pb-16 sm:px-6">
+        <Link
+          href={parentReleaseHref}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#99aabb] transition hover:text-[#40bcf4]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
           {currentTrack.release ? 'Back to release' : 'Back to explore'}
         </Link>
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[0.88fr_1.12fr] lg:items-start">
-          <div>
-            <CoverArt
-              title={currentTrack.release?.title || currentTrack.title}
-              artworkUrl={currentTrack.release?.artworkUrl || null}
-              className="aspect-square w-full overflow-hidden rounded-md border border-white/10"
-            />
-          </div>
+        <div className="mt-6 grid gap-8 md:grid-cols-[230px_1fr] md:items-start">
+          <aside className="space-y-3 md:sticky md:top-24">
+            <Link
+              href={parentReleaseHref}
+              className="block aspect-square overflow-hidden rounded-[3px] border border-[#2c3440] bg-[#1f2b38] transition hover:border-[#00c030]"
+            >
+              <CoverArt
+                title={currentTrack.release?.title || currentTrack.title}
+                artworkUrl={currentTrack.release?.artworkUrl || null}
+                className="h-full w-full rounded-none"
+              />
+            </Link>
 
-          <div className="space-y-6">
-            <div>
-              <p className="z-kicker text-[#8ecae6]">Song</p>
-              <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">{currentTrack.title}</h1>
-              <ArtistCreditLine credits={currentTrack.artistCredits} className="mt-4 block text-base text-white/72" />
-              <div className="mt-5 flex flex-wrap items-center gap-3 text-sm font-semibold text-white/62">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/65 p-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#667788]">
+                  <Clock3 className="h-3.5 w-3.5 text-[#40bcf4]" />
+                  Runtime
+                </div>
+                <p className="mt-1.5 text-base font-bold text-white">
+                  {currentTrack.duration ? formatDuration(currentTrack.duration) : '--:--'}
+                </p>
+              </div>
+              <div className="rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/65 p-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#667788]">
+                  <Hash className="h-3.5 w-3.5 text-[#00c030]" />
+                  Track
+                </div>
+                <p className="mt-1.5 text-base font-bold text-white">
+                  {currentTrack.trackNumber
+                    ? currentTrack.discNumber && currentTrack.discNumber > 1
+                      ? `D${currentTrack.discNumber} · #${currentTrack.trackNumber}`
+                      : `#${currentTrack.trackNumber}`
+                    : '—'}
+                </p>
+              </div>
+            </div>
+          </aside>
+
+          <div className="min-w-0 space-y-6">
+            <header className="border-b border-[#2c3440] pb-5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#40bcf4]">Song</p>
+              <h1 className="mt-1.5 font-['TiemposTextWeb',_Georgia,_serif] text-[32px] font-bold leading-tight text-white">
+                {currentTrack.title}
+              </h1>
+              <ArtistCreditLine credits={currentTrack.artistCredits} className="mt-2 block text-sm text-[#d8e0e8]" />
+              <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
                 {currentTrack.release ? (
-                  <Link href={`/releases/${currentTrack.release.id}`} className="border-b border-[#f4d35e]/40 py-1 text-[#ffe082] transition hover:text-white">
+                  <Link
+                    href={parentReleaseHref}
+                    className="font-semibold text-[#40bcf4] transition hover:text-white"
+                  >
                     From {currentTrack.release.title}
                   </Link>
                 ) : null}
@@ -257,100 +302,76 @@ export default function TrackPage() {
                     href={currentTrack.spotifyUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 rounded-md border border-[#1db954]/24 bg-[#1db954]/12 px-3 py-1.5 text-[#d8ffe6] transition hover:bg-[#1db954]/18"
+                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#00c030]/40 bg-[#00c030]/15 px-3 py-1 font-semibold text-[#9ef0b5] transition hover:bg-[#00c030]/25"
                   >
                     Open in Spotify
-                    <ExternalLink className="h-4 w-4" />
+                    <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 ) : null}
               </div>
-            </div>
+            </header>
 
-            <div className="z-panel p-6">
-              <p className="z-kicker text-[#f4d35e]">Details</p>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <div className="z-card p-4">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-white/42">
-                    <Clock3 className="h-4 w-4 text-[#8ecae6]" />
-                    Runtime
+            <section className="rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/60 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#2c3440] pb-4">
+                <div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#667788]">
+                    <Star className="h-3.5 w-3.5 text-[#00c030]" />
+                    Song Rating
                   </div>
-                <p className="mt-3 text-2xl font-semibold text-white">{currentTrack.duration ? formatDuration(currentTrack.duration) : '--:--'}</p>
-                </div>
-                <div className="z-card p-4">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-white/42">
-                    <Hash className="h-4 w-4 text-[#f4d35e]" />
-                    Position
-                  </div>
-                  <p className="mt-3 text-2xl font-semibold text-white">
-                    {currentTrack.trackNumber
-                      ? currentTrack.discNumber && currentTrack.discNumber > 1
-                        ? `Disc ${currentTrack.discNumber} • Track ${currentTrack.trackNumber}`
-                        : `Track ${currentTrack.trackNumber}`
-                      : 'Unlisted'}
+                  <p className="mt-1.5 text-2xl font-bold text-white">
+                    {typeof currentTrack.averageRating === 'number' && currentTrack.ratingCount
+                      ? currentTrack.averageRating.toFixed(1)
+                      : 'N/A'}
+                  </p>
+                  <p className="text-xs text-[#667788]">
+                    {currentTrack.ratingCount || 0} rating{currentTrack.ratingCount === 1 ? '' : 's'} from listeners
                   </p>
                 </div>
+                {currentTrack.userRating ? (
+                  <span className="rounded-[3px] border border-[#00c030]/40 bg-[#00c030]/15 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-[#9ef0b5]">
+                    Your rating: {formatRatingValue(currentTrack.userRating.value)}
+                  </span>
+                ) : null}
               </div>
-              <div className="z-card mt-4 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-white/42">
-                      <Star className="h-4 w-4 text-[#f4d35e]" />
-                      Song Rating
-                    </div>
-                    <p className="mt-3 text-2xl font-semibold text-white">
-                      {typeof currentTrack.averageRating === 'number' && currentTrack.ratingCount
-                        ? currentTrack.averageRating.toFixed(1)
-                        : 'N/A'}
-                    </p>
-                    <p className="mt-1 text-sm text-white/56">
-                      {currentTrack.ratingCount || 0} rating{currentTrack.ratingCount === 1 ? '' : 's'} from listeners
-                    </p>
-                  </div>
-                  {currentTrack.userRating ? (
-                    <div className="rounded-full border border-[#f4d35e]/25 bg-[#f4d35e]/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#f8e7a2]">
-                      Your rating: {formatRatingValue(currentTrack.userRating.value)}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="mt-4">
-                  <RatingPicker
-                    value={currentTrack.userRating?.value ?? null}
-                    loadingValue={ratingLoadingValue}
-                    onRate={handleRateTrack}
-                    onClear={handleClearTrackRating}
-                  />
-                </div>
+              <div className="mt-4">
+                <RatingPicker
+                  value={currentTrack.userRating?.value ?? null}
+                  loadingValue={ratingLoadingValue}
+                  onRate={handleRateTrack}
+                  onClear={handleClearTrackRating}
+                />
               </div>
-            </div>
+            </section>
 
-            <div className="z-panel p-6">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="z-kicker text-[#8ecae6]">Reviews</p>
-                  <h2 className="mt-2 text-2xl font-semibold text-white">Listener reviews</h2>
-                </div>
-                <div className="text-xs font-semibold uppercase tracking-[0.18em] text-white/52">
+            <section className="rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/60 p-5">
+              <div className="flex items-baseline justify-between border-b border-[#456] pb-2">
+                <h2 className="text-[13px] font-normal uppercase tracking-[0.975px] text-[#99aabb]">
+                  Song Reviews
+                </h2>
+                <span className="text-xs text-[#667788]">
                   {reviews.length} review{reviews.length === 1 ? '' : 's'}
-                </div>
+                </span>
               </div>
 
               {user ? (
-                <div className="z-card mt-6 p-4">
-                  <p className="text-sm font-semibold text-white">{currentUserReview ? 'Edit your song review' : 'Write a song review'}</p>
+                <div className="mt-4 rounded-[3px] border border-[#2c3440] bg-[#14181c]/70 p-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#d8e0e8]">
+                    {currentUserReview ? 'Edit your song review' : 'Write a song review'}
+                  </p>
                   <textarea
                     value={reviewDraft}
                     onChange={(event) => setReviewDraft(event.target.value)}
                     placeholder="Write whatever you want about this song."
-                    className="z-input mt-4 min-h-[140px] w-full border border-[#445566] bg-[#14181c] px-4 py-3 text-sm text-white placeholder:text-[#667788] outline-none transition focus:border-[#00c030]"
+                    className="mt-3 min-h-[120px] w-full rounded-[3px] border border-[#445566] bg-[#14181c] px-3 py-2 text-sm text-white placeholder:text-[#667788] outline-none transition focus:border-[#00c030]"
                   />
-                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={handleSaveReview}
                       disabled={reviewLoading || reviewDraft.trim().length === 0}
-                      className="inline-flex items-center gap-2 rounded-md bg-[#f4d35e] px-5 py-2.5 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082] disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-[3px] bg-[#00c030] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629] disabled:opacity-60"
                     >
-                      {reviewLoading ? <BrandLoader className="h-4 w-auto" /> : <Send className="h-4 w-4" />}
+                      {reviewLoading ? <BrandLoader className="h-3.5 w-auto" /> : <Send className="h-3.5 w-3.5" />}
                       {currentUserReview ? 'Update review' : 'Publish review'}
                     </button>
                     {currentUserReview ? (
@@ -358,7 +379,7 @@ export default function TrackPage() {
                         type="button"
                         onClick={() => handleDeleteReview(currentUserReview.id)}
                         disabled={reviewLoading}
-                        className="rounded-md border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-white/72 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-60"
+                        className="rounded-[3px] border border-[#445566] bg-[#2c3440] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#d8e0e8] transition hover:text-white disabled:opacity-60"
                       >
                         Delete review
                       </button>
@@ -366,24 +387,35 @@ export default function TrackPage() {
                   </div>
                 </div>
               ) : (
-                <p className="mt-6 text-white/64">Sign in to review this song.</p>
+                <p className="mt-4 text-xs text-[#99aabb]">
+                  <Link href="/auth/login" className="font-semibold text-[#40bcf4] hover:text-white">
+                    Sign in
+                  </Link>{' '}
+                  to review this song.
+                </p>
               )}
 
-              {message ? <p className="mt-4 rounded-2xl border border-[#8ecae6]/30 bg-[#8ecae6]/10 px-4 py-3 text-sm text-[#d7f2ff]">{message}</p> : null}
-              {error ? <p className="mt-4 rounded-2xl border border-[#ff7b54]/30 bg-[#ff7b54]/10 px-4 py-3 text-sm text-[#ffd6cc]">{error}</p> : null}
+              {message ? (
+                <p className="mt-4 rounded-[3px] border border-[#00c030]/40 bg-[#00c030]/10 px-4 py-2.5 text-xs text-[#9ef0b5]">
+                  {message}
+                </p>
+              ) : null}
+              {error ? (
+                <p className="mt-4 rounded-[3px] border border-[#ff8000]/40 bg-[#ff8000]/10 px-4 py-2.5 text-xs text-[#ffd2a6]">
+                  {error}
+                </p>
+              ) : null}
 
-              <div className="mt-6 space-y-4">
+              <div className="mt-4 divide-y divide-[#2c3440]">
                 {reviews.length ? (
                   reviews.map((review) => (
                     <TrackReviewCard key={review.id} review={review} onDelete={handleDeleteReview} />
                   ))
                 ) : (
-                  <p className="z-card px-5 py-6 text-sm text-white/60">
-                    No reviews yet.
-                  </p>
+                  <p className="py-5 text-xs text-[#667788]">No reviews yet.</p>
                 )}
               </div>
-            </div>
+            </section>
           </div>
         </div>
       </section>

@@ -36,50 +36,81 @@ export function UserListsView({ userId }: { userId: string }) {
       }
     }
 
-    loadLists()
+    void loadLists()
   }, [userId])
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-[70vh] max-w-7xl items-center justify-center px-4 py-10 text-white/70">
-        <BrandLoader className="h-5 w-auto" />
+      <main className="min-h-screen bg-[#14181c] text-[#99aabb]">
+        <div className="mx-auto flex min-h-[70vh] max-w-[950px] items-center justify-center px-4 py-10 sm:px-6">
+          <BrandLoader className="h-5 w-auto" />
+        </div>
       </main>
     )
   }
 
   if (!profile) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="z-panel p-8 text-white">
-          <h1 className="text-3xl font-semibold">User not found</h1>
+      <main className="min-h-screen bg-[#14181c] text-[#99aabb]">
+        <div className="mx-auto max-w-[950px] px-4 py-12 sm:px-6">
+          <div className="rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/60 p-8 text-white">
+            <h1 className="font-['TiemposTextWeb',_Georgia,_serif] text-3xl font-bold">User not found</h1>
+          </div>
         </div>
       </main>
     )
   }
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
-      <Link href={userHref(profile)} className="inline-flex items-center gap-2 text-sm text-white/60 transition hover:text-white">
-        <ArrowLeft className="h-4 w-4" />Back to profile
-      </Link>
-      <section className="z-page-intro p-6 sm:p-8">
-        <p className="z-kicker text-[#8ecae6]">Lists by</p>
-        <h1 className="mt-4 text-4xl font-semibold text-white">{profile.displayName || profile.username}</h1>
-        <p className="mt-3 max-w-3xl text-white/64">Public collections from this listener.</p>
-      </section>
-      <section className="grid gap-4 md:grid-cols-2">
-        {lists.length ? (
-          lists.map((list) => (
-            <ListCard
-              key={list.id}
-              list={list}
-              action={<ListLikeButton listId={list.id} ownerId={list.user.id} initialLikesCount={list.likesCount} initialIsLiked={list.isLiked} />}
-            />
-          ))
-        ) : (
-          <div className="z-panel p-6 text-white/60">No public lists yet.</div>
-        )}
-      </section>
+    <main
+      className="min-h-screen text-[#99aabb]"
+      style={{
+        backgroundColor: '#14181c',
+        backgroundImage: 'linear-gradient(to bottom, #2c3440 0px, #14181c 220px)',
+      }}
+    >
+      <div className="mx-auto flex max-w-[950px] flex-col gap-7 px-4 py-8 pb-16 sm:px-6">
+        <div>
+          <Link
+            href={userHref(profile)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#667788] transition hover:text-[#40bcf4]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to profile
+          </Link>
+        </div>
+
+        <header className="border-b border-[#456] pb-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#40bcf4]">Lists by</p>
+          <h1 className="mt-1 font-['TiemposTextWeb',_Georgia,_serif] text-[28px] font-bold text-white">
+            {profile.displayName || profile.username}
+          </h1>
+          <p className="mt-1 text-sm text-[#99aabb]">Public collections from this listener.</p>
+        </header>
+
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {lists.length ? (
+            lists.map((list) => (
+              <ListCard
+                key={list.id}
+                list={list}
+                action={
+                  <ListLikeButton
+                    listId={list.id}
+                    ownerId={list.user.id}
+                    initialLikesCount={list.likesCount}
+                    initialIsLiked={list.isLiked}
+                  />
+                }
+              />
+            ))
+          ) : (
+            <div className="col-span-full rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/40 p-6 text-sm text-[#99aabb]">
+              No public lists yet.
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   )
 }

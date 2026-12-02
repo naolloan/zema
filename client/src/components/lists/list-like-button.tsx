@@ -69,10 +69,10 @@ export function ListLikeButton({ listId, ownerId, initialLikesCount = 0, initial
       }}
       disabled={!canLike || pending}
       className={isLiked
-        ? 'inline-flex items-center gap-2 rounded-md border border-white/16 bg-white/[0.07] px-3 py-2 text-sm font-semibold text-[#e6d58e] transition hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-60'
-        : 'inline-flex items-center gap-2 rounded-md border border-white/10 bg-transparent px-3 py-2 text-sm font-semibold text-white/66 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-60'}
+        ? 'inline-flex items-center gap-1.5 rounded-[3px] border border-[#ff8000]/40 bg-[#ff8000]/15 px-2.5 py-1 text-xs font-semibold text-[#ff9933] transition hover:bg-[#ff8000]/25 disabled:cursor-not-allowed disabled:opacity-60'
+        : 'inline-flex items-center gap-1.5 rounded-[3px] border border-[#2c3440] bg-[#14181c]/70 px-2.5 py-1 text-xs font-semibold text-[#99aabb] transition hover:border-[#445566] hover:text-white disabled:cursor-not-allowed disabled:opacity-60'}
     >
-      {pending ? <BrandLoader className="h-4 w-auto" /> : <Heart className={isLiked ? 'h-4 w-4 fill-current' : 'h-4 w-4'} />}
+      {pending ? <BrandLoader className="h-3.5 w-auto" /> : <Heart className={isLiked ? 'h-3.5 w-3.5 fill-current' : 'h-3.5 w-3.5'} />}
       {likesCount}
     </button>
   )

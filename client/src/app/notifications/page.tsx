@@ -4,12 +4,18 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Bell } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
-import { getMyNotificationsPage, markMyNotificationsRead, markMyNotificationsUnread, markNotificationReadState } from '@/lib/auth-api'
+import { UserAvatar } from '@/components/profile/user-avatar'
+import {
+  getMyNotificationsPage,
+  markMyNotificationsRead,
+  markMyNotificationsUnread,
+  markNotificationReadState,
+} from '@/lib/auth-api'
 import { emitNotificationCount } from '@/lib/notification-events'
+import { listHref, releaseHref, userHref } from '@/lib/routes'
+import { formatDateTime } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import type { NotificationItem } from '@/types'
-import { UserAvatar } from '@/components/profile/user-avatar'
-import { formatDateTime } from '@/lib/utils'
 
 const PAGE_SIZE = 12
 
@@ -52,7 +58,7 @@ export default function NotificationsPage() {
     }
 
     if (hydrated) {
-      loadNotifications()
+      void loadNotifications()
     }
   }, [filter, hydrated, offset, user])
 
@@ -71,8 +77,10 @@ export default function NotificationsPage() {
       } else {
         await markMyNotificationsUnread()
       }
-      const data = await getMyNotificationsPage(PAGE_SIZE, 0, filter)
-      const unreadData = await getMyNotificationsPage(1, 0, 'unread')
+      const [data, unreadData] = await Promise.all([
+        getMyNotificationsPage(PAGE_SIZE, 0, filter),
+        getMyNotificationsPage(1, 0, 'unread'),
+      ])
       setOffset(0)
       setNotifications(data.data)
       setTotal(data.pagination.total)
@@ -107,21 +115,39 @@ export default function NotificationsPage() {
 
   if (!hydrated || loading) {
     return (
-      <main className="mx-auto flex min-h-[70vh] max-w-5xl items-center justify-center px-4 py-10 text-white/70">
-        <BrandLoader className="h-5 w-auto" />
+      <main className="min-h-screen bg-[#14181c] text-[#99aabb]">
+        <div className="mx-auto flex min-h-[70vh] max-w-[950px] items-center justify-center px-4 py-10 sm:px-6">
+          <BrandLoader className="h-5 w-auto" />
+        </div>
       </main>
     )
   }
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="z-auth-panel p-8 text-white">
-          <h1 className="text-3xl font-semibold">Sign in to view notifications</h1>
-          <p className="mt-3 text-white/64">Follows, review likes, comments, and list likes will appear here.</p>
-          <div className="mt-6 flex gap-3">
-            <Link href="/auth/login" className="rounded-md bg-[#f4d35e] px-5 py-3 text-sm font-semibold text-[#111318] transition hover:bg-[#ffe082]">Sign in</Link>
-            <Link href="/auth/register" className="rounded-md border border-white/12 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]">Create account</Link>
+      <main className="min-h-screen bg-[#14181c] text-[#99aabb]">
+        <div className="mx-auto max-w-[950px] px-4 py-12 sm:px-6">
+          <div className="rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/60 p-8 text-white">
+            <h1 className="font-['TiemposTextWeb',_Georgia,_serif] text-3xl font-bold">
+              Sign in to view notifications
+            </h1>
+            <p className="mt-3 text-sm text-[#99aabb]">
+              Follows, review likes, comments, and list likes will appear here.
+            </p>
+            <div className="mt-6 flex gap-3">
+              <Link
+                href="/auth/login"
+                className="rounded-[3px] bg-[#00c030] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629]"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/auth/register"
+                className="rounded-[3px] border border-[#445566] bg-[#2c3440] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#d8e0e8] transition hover:text-white"
+              >
+                Create account
+              </Link>
+            </div>
           </div>
         </div>
       </main>
@@ -129,22 +155,30 @@ export default function NotificationsPage() {
   }
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-      <section className="z-page-intro p-6">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-center gap-3">
-            <Bell className="h-5 w-5 text-[#f4d35e]" />
-            <div>
-              <p className="z-kicker">Notifications</p>
-              <h1 className="mt-2 text-3xl font-semibold text-white">What happened while you were away</h1>
-            </div>
+    <main
+      className="min-h-screen text-[#99aabb]"
+      style={{
+        backgroundColor: '#14181c',
+        backgroundImage: 'linear-gradient(to bottom, #2c3440 0px, #14181c 220px)',
+      }}
+    >
+      <div className="mx-auto flex max-w-[950px] flex-col gap-6 px-4 py-8 pb-16 sm:px-6">
+        <header className="flex flex-col gap-4 border-b border-[#2c3440] pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#667788]">
+              <Bell className="h-3.5 w-3.5 text-[#ff8000]" />
+              Notifications
+            </p>
+            <h1 className="mt-1.5 font-['TiemposTextWeb',_Georgia,_serif] text-[30px] font-bold leading-tight text-white">
+              Activity for you
+            </h1>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => handleNotificationState('read')}
               disabled={updatingState !== null}
-              className="rounded-md border border-white/12 bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08] disabled:opacity-60"
+              className="rounded-[3px] border border-[#445566] bg-[#2c3440] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#d8e0e8] transition hover:text-white disabled:opacity-60"
             >
               {updatingState === 'read' ? 'Marking...' : 'Mark All Read'}
             </button>
@@ -152,101 +186,123 @@ export default function NotificationsPage() {
               type="button"
               onClick={() => handleNotificationState('unread')}
               disabled={updatingState !== null}
-              className="rounded-md border border-[#f4d35e]/24 bg-[#f4d35e]/10 px-4 py-2 text-sm font-semibold text-[#f8e7a2] transition hover:bg-[#f4d35e]/16 disabled:opacity-60"
+              className="rounded-[3px] border border-[#ff8000]/40 bg-[#ff8000]/10 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#ffaa55] transition hover:bg-[#ff8000]/20 disabled:opacity-60"
             >
               {updatingState === 'unread' ? 'Restoring...' : 'Mark All Unread'}
             </button>
           </div>
-        </div>
-      </section>
+        </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-md border border-white/10 bg-[#11161f] p-1">
-          {(['all', 'unread'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={filter === tab ? 'rounded-sm bg-[#f4d35e] px-4 py-2 text-sm font-semibold text-[#111318]' : 'rounded-sm px-4 py-2 text-sm font-medium text-white/70 transition hover:text-white'}
-            >
-              {tab === 'all' ? 'All' : 'Unread'}
-            </button>
-          ))}
-        </div>
-        <p className="text-sm text-white/52">
-          Showing {notifications.length} of {total} {filter === 'unread' ? 'unread' : 'total'} notifications
-        </p>
-      </div>
-
-      <section className="space-y-4">
-        {notifications.length ? (
-          <>
-            {buildNotificationGroups(notifications).map((group) => (
-              <div key={group.label} className="space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="h-px flex-1 bg-white/10" />
-                  <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-white/42">{group.label}</p>
-                  <div className="h-px flex-1 bg-white/10" />
-                </div>
-                {group.items.map((item) => (
-                  <div key={item.id} className={item.unread ? 'z-card border-[#f4d35e]/24 bg-[#f4d35e]/[0.06] p-4' : 'z-card p-4'}>
-                    <div className="flex items-start gap-4">
-                      <UserAvatar user={item.user} className="h-12 w-12" textClassName="text-sm" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm leading-7 text-white/78">{item.text}</p>
-                            <p className="mt-1 text-[0.68rem] uppercase tracking-[0.18em] text-white/38">{formatDateTime(item.createdAt)}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleNotificationItemState(item.id, item.unread ? 'read' : 'unread')}
-                            className="rounded-sm border border-white/12 bg-white/[0.05] px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-white/74 transition hover:border-white/20 hover:bg-white/[0.08]"
-                          >
-                            Mark {item.unread ? 'Read' : 'Unread'}
-                          </button>
-                        </div>
-                        {item.targetUrl ? (
-                          <Link href={item.targetUrl} className="mt-3 inline-flex border-b border-[#8ecae6]/40 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#8ecae6]">
-                            Open
-                          </Link>
-                        ) : null}
-                        {item.release && !item.targetUrl ? (
-                          <Link href={`/releases/${item.release.id}`} className="mt-3 inline-flex border-b border-[#8ecae6]/40 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#8ecae6]">
-                            {item.release.title}
-                          </Link>
-                        ) : null}
-                        {item.list ? (
-                          <Link href={`/lists/${item.list.id}`} className="mt-3 inline-flex border-b border-[#8ecae6]/40 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#8ecae6]">
-                            {item.list.title}
-                          </Link>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ))}
-            {notifications.length < total ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#456] pb-2">
+          <div className="inline-flex rounded-[3px] border border-[#2c3440] bg-[#14181c] p-0.5">
+            {(['all', 'unread'] as const).map((tab) => (
               <button
+                key={tab}
                 type="button"
-                onClick={handleLoadMore}
-                disabled={loadingMore}
-                className="inline-flex items-center gap-2 rounded-md border border-white/12 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08] disabled:opacity-60"
+                onClick={() => setFilter(tab)}
+                className={
+                  filter === tab
+                    ? 'rounded-[2px] bg-[#00c030] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-white'
+                    : 'rounded-[2px] px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-[#99aabb] transition hover:text-white'
+                }
               >
-                {loadingMore ? <BrandLoader className="h-4 w-auto" /> : null}
-                Load More
+                {tab === 'all' ? 'All' : 'Unread'}
               </button>
-            ) : null}
-          </>
-        ) : (
-          <div className="z-panel p-6 text-white/60">
-            {filter === 'unread'
-              ? 'No unread notifications right now.'
-              : 'No notifications yet. When people follow you, like your reviews, comment on them, or like your lists, they will appear here.'}
+            ))}
           </div>
-        )}
-      </section>
+          <p className="text-xs text-[#667788]">
+            Showing {notifications.length} of {total} {filter === 'unread' ? 'unread' : 'total'} notifications
+          </p>
+        </div>
+
+        <section className="space-y-5">
+          {notifications.length ? (
+            <>
+              {buildNotificationGroups(notifications).map((group) => (
+                <div key={group.label} className="space-y-2">
+                  <div className="flex items-center gap-3">
+                    <div className="h-px flex-1 bg-[#2c3440]" />
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#667788]">{group.label}</p>
+                    <div className="h-px flex-1 bg-[#2c3440]" />
+                  </div>
+                  <div className="divide-y divide-[#2c3440] rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/50">
+                    {group.items.map((item) => {
+                      const targetLink =
+                        item.targetUrl ||
+                        (item.release ? releaseHref(item.release) : item.list ? listHref(item.list) : userHref(item.user))
+                      return (
+                        <div
+                          key={item.id}
+                          className={
+                            item.unread
+                              ? 'border-l-2 border-l-[#00c030] bg-[#00c030]/[0.05] p-4'
+                              : 'p-4'
+                          }
+                        >
+                          <div className="flex items-start gap-3.5">
+                            <Link href={userHref(item.user)} className="shrink-0">
+                              <UserAvatar user={item.user} className="h-10 w-10" textClassName="text-xs" />
+                            </Link>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="text-sm leading-6 text-[#d8e0e8]">{item.text}</p>
+                                  <p className="mt-0.5 text-[11px] uppercase tracking-[0.08em] text-[#667788]">
+                                    {formatDateTime(item.createdAt)}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleNotificationItemState(item.id, item.unread ? 'read' : 'unread')}
+                                  className="rounded-[3px] border border-[#445566] bg-[#14181c] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#99aabb] transition hover:text-white"
+                                >
+                                  Mark {item.unread ? 'Read' : 'Unread'}
+                                </button>
+                              </div>
+                              <div className="mt-2 flex flex-wrap gap-4 text-xs">
+                                <Link href={targetLink} className="font-semibold text-[#40bcf4] transition hover:text-white">
+                                  Open →
+                                </Link>
+                                {item.release && item.targetUrl ? (
+                                  <Link href={releaseHref(item.release)} className="text-[#99aabb] transition hover:text-white">
+                                    {item.release.title}
+                                  </Link>
+                                ) : null}
+                                {item.list ? (
+                                  <Link href={listHref(item.list)} className="text-[#99aabb] transition hover:text-white">
+                                    {item.list.title}
+                                  </Link>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+              {notifications.length < total ? (
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                  className="inline-flex items-center gap-2 rounded-[3px] border border-[#303840] bg-[#283038] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#99aabb] transition hover:text-white disabled:opacity-60"
+                >
+                  {loadingMore ? <BrandLoader className="h-3.5 w-auto" /> : null}
+                  Load More
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <div className="rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/40 p-6 text-sm text-[#99aabb]">
+              {filter === 'unread'
+                ? 'No unread notifications right now.'
+                : 'No notifications yet. When people follow you, like your reviews, comment on them, or like your lists, they will appear here.'}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   )
 }

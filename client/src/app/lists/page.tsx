@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, AudioLines } from 'lucide-react'
+import { ArrowRight, Plus } from 'lucide-react'
 import { BrandLoader } from '@/components/brand/brand-logo'
-import { OfficialListCard } from '@/components/lists/official-list-card'
-import { getRankedLists } from '@/lib/auth-api'
 import { ListCard } from '@/components/lists/list-card'
 import { ListLikeButton } from '@/components/lists/list-like-button'
+import { OfficialListCard } from '@/components/lists/official-list-card'
+import { getRankedLists } from '@/lib/auth-api'
 import { getDynamicListDefinitions, getOfficialListPreviews } from '@/lib/music-api'
-import type { List, ListDiscoverySort, Release } from '@/types'
 import { useAuthStore } from '@/store/auth-store'
+import type { List, ListDiscoverySort, Release } from '@/types'
 
 const COMMUNITY_SORTS: Array<{ value: ListDiscoverySort; label: string }> = [
   { value: 'popular', label: 'Popular' },
@@ -26,7 +26,9 @@ export default function ListsPage() {
   }))
   const officialLists = getDynamicListDefinitions()
   const liveOfficialLists = officialLists.filter((list) => list.status === 'live')
-  const featuredLists = liveOfficialLists.filter((list) => ['top-250-community-canon', 'top-250-albums', 'top-250-songs'].includes(list.slug))
+  const featuredLists = liveOfficialLists.filter((list) =>
+    ['top-250-community-canon', 'top-250-albums', 'top-250-songs'].includes(list.slug),
+  )
   const [communitySort, setCommunitySort] = useState<ListDiscoverySort>('popular')
   const [communityLists, setCommunityLists] = useState<List[]>([])
   const [communityTotal, setCommunityTotal] = useState(0)
@@ -89,7 +91,7 @@ export default function ListsPage() {
 
   function renderOfficialCards(items: typeof officialLists) {
     return (
-      <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((list) => (
           <OfficialListCard
             key={list.slug}
@@ -104,7 +106,7 @@ export default function ListsPage() {
   function renderCommunityLists(items: List[], emptyMessage: string) {
     if (loading) {
       return (
-        <div className="z-panel mt-8 flex min-h-[120px] items-center justify-center text-white/70">
+        <div className="mt-4 flex min-h-[140px] items-center justify-center rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/40 text-[#99aabb]">
           <BrandLoader className="h-5 w-auto" />
         </div>
       )
@@ -112,19 +114,26 @@ export default function ListsPage() {
 
     if (!items.length) {
       return (
-        <div className="z-panel mt-8 p-6 text-sm text-white/60">
+        <div className="mt-4 rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/40 p-6 text-sm text-[#99aabb]">
           {emptyMessage}
         </div>
       )
     }
 
     return (
-      <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((list) => (
           <ListCard
             key={list.id}
             list={list}
-            action={<ListLikeButton listId={list.id} ownerId={list.user.id} initialLikesCount={list.likesCount} initialIsLiked={list.isLiked} />}
+            action={
+              <ListLikeButton
+                listId={list.id}
+                ownerId={list.user.id}
+                initialLikesCount={list.likesCount}
+                initialIsLiked={list.isLiked}
+              />
+            }
           />
         ))}
       </div>
@@ -132,84 +141,114 @@ export default function ListsPage() {
   }
 
   return (
-    <main className="mx-auto flex max-w-7xl flex-col gap-12 px-4 py-10 sm:px-6 lg:px-8">
-      <section className="z-page-intro p-6 text-white sm:p-8">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl">
-            <p className="z-kicker inline-flex items-center gap-2"><AudioLines className="h-4 w-4" /> Lists</p>
-            <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">Lists in rotation</h1>
-            <p className="mt-4 max-w-2xl text-base leading-7 text-white/66">
+    <main
+      className="min-h-screen text-[#99aabb]"
+      style={{
+        backgroundColor: '#14181c',
+        backgroundImage: 'linear-gradient(to bottom, #2c3440 0px, #14181c 220px)',
+      }}
+    >
+      <div className="mx-auto flex max-w-[950px] flex-col gap-10 px-4 py-8 pb-16 sm:px-6">
+        <header className="flex flex-col gap-4 border-b border-[#2c3440] pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#667788]">Lists</p>
+            <h1 className="mt-1.5 font-['TiemposTextWeb',_Georgia,_serif] text-[30px] font-bold leading-tight text-white">
+              Collect, curate, and share.
+            </h1>
+            <p className="mt-2 max-w-xl text-sm text-[#99aabb]">
               Albums, songs, and scenes sequenced by listeners—or ranked live by the community.
             </p>
           </div>
-          <Link
-            href="/lists/official"
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-white/14 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white transition hover:border-white/24 hover:bg-white/[0.07]"
-          >
-            Browse community charts
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-      </section>
-
-      <section>
-        <div className="z-section-heading flex items-end justify-between gap-4">
-          <div>
-            <p className="z-kicker">Official lists</p>
-            <h2 className="mt-2 text-3xl font-semibold text-white">Charts, updated live</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={user ? '/profile#manage-lists' : '/auth/login'}
+              className="inline-flex items-center gap-1.5 rounded-[3px] bg-[#00c030] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#00a629]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Start your own list
+            </Link>
+            <Link
+              href="/lists/official"
+              className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#445566] bg-[#2c3440] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#d8e0e8] transition hover:text-white"
+            >
+              Community charts
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
-          <Link href="/lists/official" className="text-sm font-semibold text-[#8ecae6] transition hover:text-white">
-            View all charts
-          </Link>
-        </div>
-        {renderOfficialCards(featuredLists)}
-      </section>
+        </header>
 
-      <section>
-        <div className="z-section-heading flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="z-kicker">Community lists</p>
-            <h2 className="mt-2 text-3xl font-semibold text-white">
-              {communitySort === 'popular'
-                ? 'Most discussed and liked'
-                : communitySort === 'recent'
-                  ? 'New sequences from listeners'
-                  : 'Lists from people you follow'}
+        <section>
+          <div className="flex items-baseline justify-between border-b border-[#456] pb-[6px]">
+            <h2 className="text-[13px] font-normal uppercase tracking-[0.975px] text-[#99aabb]">
+              Official Charts
             </h2>
-            {communityTotal ? <p className="mt-2 text-sm text-white/48">{communityTotal} public lists</p> : null}
+            <Link
+              href="/lists/official"
+              className="text-[11px] uppercase tracking-[0.08em] text-[#667788] transition hover:text-[#40bcf4]"
+            >
+              More
+            </Link>
           </div>
-          <div className="inline-flex w-fit rounded-md border border-white/10 bg-black/15 p-1" aria-label="Sort community lists">
-            {COMMUNITY_SORTS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setCommunitySort(option.value)}
-                aria-pressed={communitySort === option.value}
-                className={communitySort === option.value
-                  ? 'rounded bg-[#00c030] px-4 py-2 text-sm font-semibold text-[#14181c]'
-                  : 'rounded px-4 py-2 text-sm font-semibold text-white/58 transition hover:text-white'}
-              >
-                {option.label}
-              </button>
-            ))}
+          {renderOfficialCards(featuredLists)}
+        </section>
+
+        <section>
+          <div className="flex flex-col gap-3 border-b border-[#456] pb-[8px] sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-[13px] font-normal uppercase tracking-[0.975px] text-[#99aabb]">
+                Community Lists
+                {communityTotal ? (
+                  <span className="ml-2 text-[11px] normal-case tracking-normal text-[#667788]">
+                    ({communityTotal.toLocaleString()} public)
+                  </span>
+                ) : null}
+              </h2>
+            </div>
+            <div
+              className="inline-flex w-fit rounded-[3px] border border-[#2c3440] bg-[#14181c] p-0.5"
+              aria-label="Sort community lists"
+            >
+              {COMMUNITY_SORTS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setCommunitySort(option.value)}
+                  aria-pressed={communitySort === option.value}
+                  className={
+                    communitySort === option.value
+                      ? 'rounded-[2px] bg-[#00c030] px-3 py-1 text-xs font-bold text-white'
+                      : 'rounded-[2px] px-3 py-1 text-xs font-semibold text-[#99aabb] transition hover:text-white'
+                  }
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        {communitySort === 'network' && hydrated && !user ? (
-          <div className="z-panel mt-8 p-6 text-sm text-white/64">
-            <Link href="/auth/login" className="font-semibold text-[#40bcf4] hover:text-white">Sign in</Link>
-            {' '}to see new lists from people you follow.
-          </div>
-        ) : communityError ? (
-          <div className="z-panel mt-8 p-6 text-sm text-[#ff9a7d]">{communityError}</div>
-        ) : renderCommunityLists(
-          communityLists,
-          communitySort === 'network'
-            ? 'Nobody in your network has published a list yet.'
-            : communitySort === 'recent'
-              ? 'No public lists have been published yet.'
-              : 'No public lists have gained community activity yet.',
-        )}
-      </section>
+
+          {communitySort === 'network' && hydrated && !user ? (
+            <div className="mt-4 rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/40 p-6 text-sm text-[#99aabb]">
+              <Link href="/auth/login" className="font-semibold text-[#40bcf4] hover:text-white">
+                Sign in
+              </Link>{' '}
+              to see new lists from people you follow.
+            </div>
+          ) : communityError ? (
+            <div className="mt-4 rounded-[3px] border border-[#ff8000]/40 bg-[#ff8000]/10 p-5 text-sm text-[#ffd2a6]">
+              {communityError}
+            </div>
+          ) : (
+            renderCommunityLists(
+              communityLists,
+              communitySort === 'network'
+                ? 'Nobody in your network has published a list yet.'
+                : communitySort === 'recent'
+                  ? 'No public lists have been published yet.'
+                  : 'No public lists have gained community activity yet.',
+            )
+          )}
+        </section>
+      </div>
     </main>
   )
 }

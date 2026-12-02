@@ -12,33 +12,34 @@ export function OfficialListCard({ definition, previewReleases = [] }: OfficialL
   return (
     <Link
       href={`/lists/official/${definition.slug}`}
-      className="z-card group block overflow-hidden transition"
+      className="group block overflow-hidden rounded-[3px] border border-[#2c3440] bg-[#1f2b38]/65 transition-colors hover:border-[#445566]"
     >
-      <div className="flex h-full flex-col justify-between p-4">
+      <div className="flex h-full flex-col justify-between p-3.5">
         <ListPreview releases={previewReleases} />
-        <div className="mt-4">
+        <div className="mt-3">
           <div className="flex items-center justify-between gap-3">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-white/42">
-              <AudioLines className="h-3.5 w-3.5" />
-              Zeማa chart · {definition.limit} positions
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667788]">
+              <AudioLines className="h-3.5 w-3.5 text-[#40bcf4]" />
+              Zeማa chart · {definition.limit} spots
             </p>
-            <span className={`text-[0.65rem] font-semibold uppercase tracking-[0.14em] ${
-              definition.status === 'live'
-                ? 'text-[#9cc8da]'
-                : 'text-white/65'
-            }`}>
-              {definition.status === 'live' ? 'Live' : 'Coming Soon'}
+            <span
+              className={`rounded-[2px] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                definition.status === 'live'
+                  ? 'bg-[#00c030]/15 text-[#00c030]'
+                  : 'bg-[#2c3440] text-[#99aabb]'
+              }`}
+            >
+              {definition.status === 'live' ? 'Live' : 'Planned'}
             </span>
           </div>
-          <p className="mt-4 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-white/38">
-            {definition.releaseType === 'ALL' ? 'All releases' : definition.releaseType}
-          </p>
-          <h3 className="mt-2 text-2xl font-semibold text-white">{definition.title}</h3>
-          <p className="mt-3 text-sm leading-6 text-white/64">{definition.description}</p>
+          <h3 className="mt-2 font-['TiemposTextWeb',_Georgia,_serif] text-[19px] font-bold text-white transition group-hover:text-[#40bcf4]">
+            {definition.title}
+          </h3>
+          <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-[#99aabb]">{definition.description}</p>
         </div>
-        <div className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-white/62 transition group-hover:text-white">
+        <div className="mt-3 inline-flex items-center gap-1.5 border-t border-[#2c3440] pt-2.5 text-xs font-semibold uppercase tracking-wider text-[#99aabb] transition group-hover:text-white">
           Open chart
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-3.5 w-3.5" />
         </div>
       </div>
     </Link>

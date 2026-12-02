@@ -2045,3 +2045,51 @@ test('TtlCache supports targeted delete/deleteWhere and invalidateCachesForMutat
   await getReleaseStats('rel-b');
   assert.equal(statsQueries, 3);
 });
+
+test('getReviewLikes resolves canonical release slug for by-user-release lookups', async () => {
+  const prismaMock = prisma as any;
+  let capturedWhere: any = null;
+  const mockReview = {
+    id: 'rev-slug-1',
+    content: 'Classic summer record',
+    createdAt: new Date('2026-08-01T00:00:00Z'),
+    userId: 'u-1',
+    releaseId: 'rel-1',
+    user: { id: 'u-1', username: 'frankfan', displayName: 'Frank Fan', avatarUrl: null },
+    release: { id: 'rel-1', slug: 'blonde-2016', title: 'Blonde', artworkUrl: null, releaseDate: null },
+    _count: { likes: 1 },
+  };
+
+  prismaMock.review = {
+    findFirst: async (args: any) => {
+      capturedWhere = args?.where;
+      return mockReview;
+    },
+    findMany: async () => [],
+  };
+  prismaMock.rating = {
+    findFirst: async () => ({ id: 'rat-1', value: 4.5 }),
+    findMany: async () => [],
+  };
+  prismaMock.reviewLike = {
+    findMany: async () => [],
+    count: async () => 0,
+  };
+
+  const req: any = {
+    params: { id: 'by-user-release' },
+    query: { username: 'frankfan', release: 'blonde-2016', page: '1', limit: '25' },
+  };
+  const res = createResponse();
+  const { next, calls } = createNext();
+
+  await reviewController.getReviewLikes(req, res as any, next as any);
+
+  assert.equal(calls.length, 0);
+  assert.equal(res.body.data.review.id, 'rev-slug-1');
+  assert.equal(res.body.data.review.release.slug, 'blonde-2016');
+  assert.equal(
+    capturedWhere.release.OR.some((clause: any) => clause.slug === 'blonde-2016'),
+    true,
+  );
+});

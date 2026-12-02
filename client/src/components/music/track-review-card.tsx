@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { Trash2 } from 'lucide-react'
 import { UserAvatar } from '@/components/profile/user-avatar'
+import { userHref } from '@/lib/routes'
 import { formatDate } from '@/lib/utils'
 import type { TrackReview } from '@/types'
 import { useAuthStore } from '@/store/auth-store'
@@ -15,31 +16,39 @@ interface TrackReviewCardProps {
 export function TrackReviewCard({ review, onDelete }: TrackReviewCardProps) {
   const user = useAuthStore((state) => state.user)
   const canDelete = user?.id === review.user.id
+  const reviewerHref = userHref(review.user)
 
   return (
-    <article className="z-card p-5">
+    <article className="py-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          <UserAvatar user={review.user} className="h-11 w-11" textClassName="text-sm" />
+          <Link href={reviewerHref} className="shrink-0">
+            <UserAvatar user={review.user} className="h-8 w-8" textClassName="text-[10px]" />
+          </Link>
           <div>
-            <Link href={`/users/${review.user.id}`} className="text-sm font-semibold text-white transition hover:text-[#ffe082]">
+            <Link
+              href={reviewerHref}
+              className="text-sm font-bold text-[#d8e0e8] transition hover:text-[#40bcf4]"
+            >
               {review.user.displayName || review.user.username}
             </Link>
-            <p className="text-xs uppercase tracking-[0.2em] text-white/45">{formatDate(review.createdAt)}</p>
+            <p className="text-[11px] uppercase tracking-[0.08em] text-[#667788]">{formatDate(review.createdAt)}</p>
           </div>
         </div>
         {canDelete && onDelete ? (
           <button
             type="button"
             onClick={() => onDelete(review.id)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/55 transition hover:border-[#ff7b54]/30 hover:bg-[#ff7b54]/10 hover:text-[#ffb4a2]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#2c3440] bg-[#14181c] text-[#667788] transition hover:border-[#ff8000]/40 hover:text-[#ffaa55]"
             aria-label="Delete track review"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
         ) : null}
       </div>
-      <p className="mt-4 text-sm leading-7 text-white/80">{review.content}</p>
+      <p className="mt-2.5 font-['TiemposTextWeb',_Georgia,_serif] text-sm leading-relaxed text-[#99aabb]">
+        {review.content}
+      </p>
     </article>
   )
 }

@@ -436,6 +436,7 @@ class UserController {
                 release: {
                   select: {
                     id: true,
+                    slug: true,
                     title: true,
                   },
                 },
@@ -466,7 +467,7 @@ class UserController {
               ? {
                 type: 'diary',
                 text: `Logged ${latestDiary.release.title}`,
-                targetUrl: `/releases/${latestDiary.release.id}`,
+                targetUrl: `/release/${latestDiary.release.slug || latestDiary.release.id}`,
                 createdAt: latestDiary.listenedAt,
               }
               : null;

@@ -432,7 +432,7 @@ class ReviewController {
             ...(username ? {
               user: {
                 OR: [
-                  { username: username as string },
+                  { username: { equals: username as string, mode: 'insensitive' } },
                   { id: username as string },
                 ],
               },
@@ -440,12 +440,14 @@ class ReviewController {
             ...(release ? {
               release: {
                 OR: [
+                  { slug: release as string },
                   { id: release as string },
                   { title: { equals: release as string, mode: 'insensitive' } },
                 ],
               },
             } : {}),
           },
+          orderBy: { createdAt: 'desc' },
           include: reviewInclude,
         });
       }
